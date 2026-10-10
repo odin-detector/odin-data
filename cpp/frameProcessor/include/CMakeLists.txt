@@ -26,6 +26,8 @@ SET(HEADERS DataBlock.h
             RawFileWriterPlugin.h
             ParameterPublishPlugin.h
             SharedMemoryPlugin.h
-            WrappedFrame.h)
+            WrappedFrame.h
+            UDataBlockPool.h
+            Allocator.hpp)
 
 INSTALL(FILES ${HEADERS} DESTINATION include/frameProcessor)
