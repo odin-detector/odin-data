@@ -103,34 +103,28 @@ public:
         if (blocking) {
             if (callbacks_.count(name) != 0) {
                 LOG4CXX_WARN(
-                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    logger_,
                     "Non-blocking callback " << name << " already registered with " << name_
                                              << ". Must be removed before adding blocking callback"
                 );
             }
             // Check if we own the callback already
             else if (blocking_callbacks_.count(name) == 0) {
-                LOG4CXX_DEBUG_LEVEL(
-                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
-                    "Registering blocking callback " << name << " with " << name_
-                );
+                LOG4CXX_DEBUG_LEVEL(1, logger_, "Registering blocking callback " << name << " with " << name_);
                 // Record the callback pointer
                 blocking_callbacks_[name] = cb->callback_func();
             }
         } else {
             if (blocking_callbacks_.count(name) != 0) {
                 LOG4CXX_WARN(
-                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    logger_,
                     "Blocking callback " << name << " already registered with " << name_
                                          << ". Must be removed before adding non-blocking callback"
                 );
             }
             // Check if we own the callback already
             else if (callbacks_.count(name) == 0) {
-                LOG4CXX_DEBUG_LEVEL(
-                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
-                    "Registering non-blocking callback " << name << " with " << name_
-                );
+                LOG4CXX_DEBUG_LEVEL(1, logger_, "Registering non-blocking callback " << name << " with " << name_);
                 // Record the callback pointer
                 callbacks_.emplace(name, std::ref(cb->getWorkQueue()));
             }
@@ -138,12 +132,8 @@ public:
     }
     void remove_callback(const std::string& name);
     void remove_all_callbacks();
+    void notify_end_of_acquisition();
     void callback(boost::shared_ptr<Frame> frame);
-    void notify_end_of_acquisition() const
-    {
-        // Create an EndOfAcquisitionFrame object and push it through the processing chain
-        this->push(boost::make_shared<EndOfAcquisitionFrame>());
-    }
     /** return the latest ts of config/status metadata for this plugin instance */
     __attribute__((always_inline)) int64_t get_config_ts() const
     {
