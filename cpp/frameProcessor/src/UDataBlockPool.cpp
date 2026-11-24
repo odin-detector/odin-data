@@ -161,6 +161,7 @@ UDataBlockPool::UDataBlockPool(const size_t block_size) :
         memory_allocated_ = (block_size + alignment_offset) * ELEMS_PER_POOL;
         unsigned char* ptr = reinterpret_cast<unsigned char*>(allocated_block_);
         // initialize the free_list_ pool
+        // SIMD possible
         for (size_t i = 0; i < ELEMS_PER_POOL; ++i) {
             free_list_.push_back(ptr);
             ptr += (block_size + alignment_offset);
@@ -187,6 +188,7 @@ UDataBlockPool::UDataBlockPool(void* allocated_block_ptr, const size_t block_siz
     unsigned char* ptr = reinterpret_cast<unsigned char*>(allocated_block_);
 
     // initialize the free_list_ pool with blocks of size block_size
+    // SIMD possible
     for (size_t i = 0; i < ELEMS_PER_POOL; ++i) {
         free_list_.push_back(ptr);
         ptr += (block_size + alignment_offset);

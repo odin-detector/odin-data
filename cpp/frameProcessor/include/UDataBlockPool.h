@@ -67,7 +67,7 @@ private:
      *
      * \return - Number of in-use DataBlocks.
      */
-    size_t internal_get_used_blocks()
+    size_t internal_get_used_blocks() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
         return used_list_.size();
@@ -77,7 +77,7 @@ private:
      *
      * \return - Total number of DataBlocks.
      */
-    size_t internal_get_total_blocks()
+    size_t internal_get_total_blocks() const
     {
         return ELEMS_PER_POOL;
     }
