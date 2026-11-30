@@ -103,28 +103,34 @@ public:
         if (blocking) {
             if (callbacks_.count(name) != 0) {
                 LOG4CXX_WARN(
-                    logger_,
+                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
                     "Non-blocking callback " << name << " already registered with " << name_
                                              << ". Must be removed before adding blocking callback"
                 );
             }
             // Check if we own the callback already
             else if (blocking_callbacks_.count(name) == 0) {
-                LOG4CXX_DEBUG_LEVEL(1, logger_, "Registering blocking callback " << name << " with " << name_);
+                LOG4CXX_DEBUG_LEVEL(
+                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Registering blocking callback " << name << " with " << name_
+                );
                 // Record the callback pointer
                 blocking_callbacks_[name] = cb->callback_func();
             }
         } else {
             if (blocking_callbacks_.count(name) != 0) {
                 LOG4CXX_WARN(
-                    logger_,
+                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
                     "Blocking callback " << name << " already registered with " << name_
                                          << ". Must be removed before adding non-blocking callback"
                 );
             }
             // Check if we own the callback already
             else if (callbacks_.count(name) == 0) {
-                LOG4CXX_DEBUG_LEVEL(1, logger_, "Registering non-blocking callback " << name << " with " << name_);
+                LOG4CXX_DEBUG_LEVEL(
+                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Registering non-blocking callback " << name << " with " << name_
+                );
                 // Record the callback pointer
                 callbacks_.emplace(name, std::ref(cb->getWorkQueue()));
             }
