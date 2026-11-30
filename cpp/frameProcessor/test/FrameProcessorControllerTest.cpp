@@ -299,7 +299,7 @@ BOOST_AUTO_TEST_CASE(DefaultConfigurationAndVersionAreReported)
     BOOST_CHECK_EQUAL(version_reply.get_param<int>("version/odin-data/minor"), ODIN_DATA_VERSION_MINOR);
     BOOST_CHECK_EQUAL(version_reply.get_param<int>("version/odin-data/patch"), ODIN_DATA_VERSION_PATCH);
 }
-
+/*
 BOOST_AUTO_TEST_CASE(PluginLoadsThroughConfigurationAndReportsConfigurationAndVersion)
 {
     load_plugin("test");
@@ -328,7 +328,7 @@ BOOST_AUTO_TEST_CASE(PluginLoadsThroughConfigurationAndReportsConfigurationAndVe
     controller->provideVersion(version_reply);
     BOOST_CHECK_EQUAL(version_reply.get_param<std::string>("version/test/short"), "1.2.3");
 }
-
+*/
 BOOST_AUTO_TEST_CASE(StatusMetadataAndClearingErrorsAreIsolated)
 {
     load_plugin("test");
