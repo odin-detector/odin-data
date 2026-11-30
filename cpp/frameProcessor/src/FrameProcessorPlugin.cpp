@@ -17,7 +17,6 @@ FrameProcessorPlugin::FrameProcessorPlugin() :
     name_("")
 {
     OdinData::configure_logging_mdc(OdinData::app_path.c_str());
-    logger_ = log4cxx::Logger::getLogger("FP.FrameProcessorPlugin");
     update_config_ts();
     update_status_ts();
 }
@@ -61,7 +60,7 @@ std::string FrameProcessorPlugin::get_name() const
 void FrameProcessorPlugin::set_error(const std::string& msg)
 {
     // Take lock to access error_messages_
-    boost::lock_guard<boost::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
 
     // Loop over error messages, if this is a new message then add it
     std::vector<std::string>::iterator iter;
@@ -73,7 +72,7 @@ void FrameProcessorPlugin::set_error(const std::string& msg)
     }
     if (!found_error) {
         error_messages_.push_back(msg);
-        LOG4CXX_ERROR(logger_, msg);
+        LOG4CXX_ERROR(log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"), msg);
     }
 }
 
@@ -86,7 +85,7 @@ void FrameProcessorPlugin::set_error(const std::string& msg)
 void FrameProcessorPlugin::set_warning(const std::string& msg)
 {
     // Take lock to access warning_messages_
-    boost::lock_guard<boost::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
 
     // Loop over warning messages, if this is a new message then add it
     std::vector<std::string>::iterator iter;
@@ -98,7 +97,7 @@ void FrameProcessorPlugin::set_warning(const std::string& msg)
     }
     if (!found_warning) {
         warning_messages_.push_back(msg);
-        LOG4CXX_WARN(logger_, msg);
+        LOG4CXX_WARN(log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"), msg);
     }
 }
 
@@ -107,7 +106,7 @@ void FrameProcessorPlugin::set_warning(const std::string& msg)
 void FrameProcessorPlugin::clear_errors()
 {
     // Take lock to access error_messages_
-    boost::lock_guard<boost::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
     error_messages_.clear();
     warning_messages_.clear();
 }
@@ -128,7 +127,7 @@ bool FrameProcessorPlugin::reset_statistics()
 std::vector<std::string> FrameProcessorPlugin::get_errors()
 {
     // Take lock to access error_messages_
-    boost::lock_guard<boost::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
     return error_messages_;
 }
 
@@ -138,7 +137,7 @@ std::vector<std::string> FrameProcessorPlugin::get_errors()
 std::vector<std::string> FrameProcessorPlugin::get_warnings()
 {
     // Take lock to access warning_messages_
-    boost::lock_guard<boost::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
     return warning_messages_;
 }
 
@@ -181,7 +180,7 @@ void FrameProcessorPlugin::execute(const std::string& command, OdinData::IpcMess
     // throw a runtime error to report this.
     std::stringstream ss;
     ss << "Submitted command not supported: " << command;
-    LOG4CXX_ERROR(logger_, ss.str());
+    LOG4CXX_ERROR(log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"), ss.str());
     reply.set_nack(ss.str());
 }
 
@@ -331,7 +330,7 @@ void FrameProcessorPlugin::push(boost::shared_ptr<Frame> frame)
         if (!err_frame) {
             // Log a consecutive series of bad frames ONCE!
             LOG4CXX_ERROR(
-                logger_,
+                log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
                 "FrameProcessorPlugin::push() Invalid frame - "
                     << " Frame no.: " << frame->get_frame_number()
                     << " ID: " << frame->get_meta_data().get_acquisition_ID()
@@ -367,7 +366,7 @@ void FrameProcessorPlugin::push(const std::string& plugin_name, boost::shared_pt
         if (!err_frame) {
             // Log a consecutive series of bad frames ONCE!
             LOG4CXX_ERROR(
-                logger_,
+                log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
                 "FrameProcessorPlugin::push() Invalid frame - "
                     << " Frame no.: " << frame->get_frame_number()
                     << " ID: " << frame->get_meta_data().get_acquisition_ID()

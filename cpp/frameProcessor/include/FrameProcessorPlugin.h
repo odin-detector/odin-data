@@ -103,28 +103,34 @@ public:
         if (blocking) {
             if (callbacks_.count(name) != 0) {
                 LOG4CXX_WARN(
-                    logger_,
+                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
                     "Non-blocking callback " << name << " already registered with " << name_
                                              << ". Must be removed before adding blocking callback"
                 );
             }
             // Check if we own the callback already
             else if (blocking_callbacks_.count(name) == 0) {
-                LOG4CXX_DEBUG_LEVEL(1, logger_, "Registering blocking callback " << name << " with " << name_);
+                LOG4CXX_DEBUG_LEVEL(
+                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Registering blocking callback " << name << " with " << name_
+                );
                 // Record the callback pointer
                 blocking_callbacks_[name] = cb->callback_func();
             }
         } else {
             if (blocking_callbacks_.count(name) != 0) {
                 LOG4CXX_WARN(
-                    logger_,
+                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
                     "Blocking callback " << name << " already registered with " << name_
                                          << ". Must be removed before adding non-blocking callback"
                 );
             }
             // Check if we own the callback already
             else if (callbacks_.count(name) == 0) {
-                LOG4CXX_DEBUG_LEVEL(1, logger_, "Registering non-blocking callback " << name << " with " << name_);
+                LOG4CXX_DEBUG_LEVEL(
+                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Registering non-blocking callback " << name << " with " << name_
+                );
                 // Record the callback pointer
                 callbacks_.emplace(name, std::ref(cb->getWorkQueue()));
             }
@@ -145,6 +151,8 @@ public:
     }
 
 protected:
+    /** Mutex to make accessing error_messages_ threadsafe */
+    std::mutex mutex_;
     /** function to update the config time-stamp! */
     __attribute__((always_inline)) void update_config_ts(void)
     {
@@ -259,9 +267,6 @@ protected:
     }
 
 private:
-    /** Pointer to logger */
-    LoggerPtr logger_;
-
     ParameterMetadataMap_t config_metadata_;
     ParameterMetadataMap_t status_metadata_;
 
@@ -312,15 +317,13 @@ private:
     /** Name of this plugin */
     std::string name_;
     /** Map of registered plugins for callbacks, indexed by name */
-    std::map<std::string, std::reference_wrapper<WorkQueue<boost::shared_ptr<Frame>>>> callbacks_;
+    std::unordered_map<std::string, std::reference_wrapper<WorkQueue<boost::shared_ptr<Frame>>>> callbacks_;
     /** Map of registered plugins for blocking callbacks, indexed by name */
-    std::map<std::string, std::function<void(boost::shared_ptr<Frame>)>> blocking_callbacks_;
+    std::unordered_map<std::string, std::function<void(boost::shared_ptr<Frame>)>> blocking_callbacks_;
     /** Error message array */
     std::vector<std::string> error_messages_;
     /** Warning message array */
     std::vector<std::string> warning_messages_;
-    /** Mutex to make accessing error_messages_ threadsafe */
-    boost::mutex mutex_;
     /** process_frame performance stats */
     CallDuration process_duration_;
     /** time-stamp to represent the version of config structure */
