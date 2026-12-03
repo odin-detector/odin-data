@@ -5,16 +5,13 @@
  *      Author: gnx91527
  */
 
-#ifndef TOOLS_FILEWRITER_WORKQUEUE_H_
-#define TOOLS_FILEWRITER_WORKQUEUE_H_
+#ifndef WORKQUEUE_H_
+#define WORKQUEUE_H_
 
 #include <boost/circular_buffer.hpp>
 #include <condition_variable>
-#include <cstddef>
 #include <mutex>
-#include <type_traits>
 
-#include <iostream>
 namespace FrameProcessor {
 
 /** Maximum queue size - to prevent unlimited use of memory **/
@@ -187,4 +184,4 @@ public:
 
 } /* namespace FrameProcessor */
 
-#endif /* TOOLS_FILEWRITER_WORKQUEUE_H_ */
+#endif /* WORKQUEUE_H_ */
