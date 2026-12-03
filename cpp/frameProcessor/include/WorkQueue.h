@@ -130,7 +130,6 @@ public:
         m_queue.push_back(std::forward<Q>(item));
         if (is_empty)
             m_prod_condv.notify_one();
-        m_mutex.unlock();
     }
 
     /** Remove an item from the queue.
