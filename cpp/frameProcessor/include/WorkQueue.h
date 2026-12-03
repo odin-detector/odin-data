@@ -9,7 +9,9 @@
 #define TOOLS_FILEWRITER_WORKQUEUE_H_
 
 #include <boost/circular_buffer.hpp>
+#include <condition_variable>
 #include <cstddef>
+#include <mutex>
 #include <type_traits>
 
 namespace FrameProcessor {
@@ -24,7 +26,7 @@ namespace FrameProcessor {
  * between plugins. Note that the queue is used for transferring pointers to the
  * Frame objects, and not the Frame objects themselves.
  */
-template <typename T> class WorkQueue {
+template <typename T, size_t MAX_QUEUE_SIZE = 8> class WorkQueue {
     template <typename Q> class PreAllocatedAllocator {
     public:
         using value_type = Q;
@@ -62,21 +64,20 @@ template <typename T> class WorkQueue {
         Q* storage_;
         std::size_t capacity_;
     };
-    static constexpr typename boost::circular_buffer<T>::size_type max_queue_size = 8;
     /** memory for circular buffer */
-    unsigned char free_list_mem_[(sizeof(T) * max_queue_size)];
+    unsigned char free_list_mem_[(sizeof(T) * MAX_QUEUE_SIZE)];
     /** A custom allocator that conforms to the std::allocator class */
     PreAllocatedAllocator<T> inplace_buffer_alloc_;
     /** Queue (list) of worker items queued for processing */
     boost::circular_buffer<T, PreAllocatedAllocator<T>> m_queue;
     /** Mutex for locking the queue */
-    pthread_mutex_t m_mutex;
+    std::mutex m_mutex;
     /** Condition variable for waking up blocked consumer threads when a new item is added to the previously empty queue
      */
-    pthread_cond_t m_prod_condv;
+    std::condition_variable m_prod_condv;
     /** Condition variable for waking up blocked producer threads when an item is removed from the previously full queue
      */
-    pthread_cond_t m_cons_condv;
+    std::condition_variable m_cons_condv;
 
 public:
     /** Constructor.
@@ -85,11 +86,8 @@ public:
      */
     WorkQueue() :
         inplace_buffer_alloc_(reinterpret_cast<T*>(free_list_mem_), sizeof(free_list_mem_)),
-        m_queue(max_queue_size, inplace_buffer_alloc_)
+        m_queue(MAX_QUEUE_SIZE, inplace_buffer_alloc_)
     {
-        pthread_mutex_init(&m_mutex, NULL);
-        pthread_cond_init(&m_prod_condv, NULL);
-        pthread_cond_init(&m_cons_condv, NULL);
     }
 
     /**
@@ -101,12 +99,7 @@ public:
      *
      * The destructor frees resources (mutex and condition).
      */
-    ~WorkQueue()
-    {
-        pthread_mutex_destroy(&m_mutex);
-        pthread_cond_destroy(&m_prod_condv);
-        pthread_cond_destroy(&m_cons_condv);
-    }
+    ~WorkQueue() = default;
 
     /** Add an item to the queue.
      *
@@ -115,19 +108,16 @@ public:
      *
      * @param[in] item - the item to add to the queue.
      */
-    void add(T item, bool ignore_max_limit = false)
+    template <typename Q, typename = typename std::enable_if<std::is_convertible<Q, T>::value>::type>
+    void add(Q&& item, bool ignore_max_limit = false)
     {
-        pthread_mutex_lock(&m_mutex);
-        if (!ignore_max_limit) {
-            while (m_queue.size() >= max_queue_size) {
-                pthread_cond_wait(&m_cons_condv, &m_mutex);
-            }
-        }
+        std::unique_lock<std::mutex> m_lock { m_mutex };
+        m_cons_condv.wait(m_lock, [&m_queue] { return m_queue.size() == MAX_QUEUE_SIZE; });
         bool is_empty = m_queue.empty();
-        m_queue.push_back(std::move(item));
+        m_queue.push_back(std::forward<Q>(item));
         if (is_empty)
-            pthread_cond_signal(&m_prod_condv);
-        pthread_mutex_unlock(&m_mutex);
+            m_prod_condv.notify_one();
+        m_mutex.unlock();
     }
 
     /** Remove an item from the queue.
@@ -141,31 +131,25 @@ public:
     T remove()
     {
         static_assert(std::is_nothrow_copy_constructible<T>::value && std::is_nothrow_move_constructible<T>::value);
-        pthread_mutex_lock(&m_mutex);
-        while (m_queue.empty()) {
-            pthread_cond_wait(&m_prod_condv, &m_mutex);
-        }
-        bool is_full = m_queue.size() == max_queue_size;
+        std::unique_lock<std::mutex> m_lock { m_mutex };
+        m_prod_condv.wait(m_lock, [&m_queue] { return m_queue.empty(); });
+        bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         T item = m_queue.front();
         m_queue.pop_front();
         if (is_full)
-            pthread_cond_signal(&m_cons_condv);
-        pthread_mutex_unlock(&m_mutex);
+            m_cons_condv.notify_one();
         return item;
     }
 
     void remove(T& src)
     {
-        pthread_mutex_lock(&m_mutex);
-        while (m_queue.size() == 0) {
-            pthread_cond_wait(&m_prod_condv, &m_mutex);
-        }
-        bool is_full = m_queue.size() == max_queue_size;
+        std::unique_lock<std::mutex> m_lock { m_mutex };
+        m_prod_condv.wait(m_lock, [&m_queue] { return m_queue.empty(); });
+        bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         src = m_queue.front();
         m_queue.pop_front();
         if (is_full)
-            pthread_cond_signal(&m_cons_condv);
-        pthread_mutex_unlock(&m_mutex);
+            m_cons_condv.notify_one();
     }
 
     /** Return the size of the queue.
@@ -174,9 +158,9 @@ public:
      */
     int size()
     {
-        pthread_mutex_lock(&m_mutex);
+        m_mutex.lock();
         int size = m_queue.size();
-        pthread_mutex_unlock(&m_mutex);
+        m_mutex.unlock();
         return size;
     }
 
@@ -185,7 +169,7 @@ public:
      */
     constexpr typename boost::circular_buffer<T>::size_type max_size()
     {
-        return max_queue_size;
+        return MAX_QUEUE_SIZE;
     }
 };
 
