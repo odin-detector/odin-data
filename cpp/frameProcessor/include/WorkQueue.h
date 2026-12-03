@@ -14,6 +14,7 @@
 #include <mutex>
 #include <type_traits>
 
+#include <iostream>
 namespace FrameProcessor {
 
 /** Maximum queue size - to prevent unlimited use of memory **/
@@ -80,7 +81,7 @@ template <typename T, size_t MAX_QUEUE_SIZE = 8> class WorkQueue {
     std::condition_variable m_cons_condv;
 
 public:
-    /** Constructor.
+    /** Default Constructor.
      *
      * The constructor initialises the mutex and condition required for the class.
      */
@@ -95,9 +96,22 @@ public:
      */
     WorkQueue& operator=(const WorkQueue&) = delete;
 
+    /**
+     * Delete copy constructor
+     */
+    WorkQueue(const WorkQueue&) = delete;
+
+    /**
+     * Delete move assignment operator
+     */
+    WorkQueue& operator=(WorkQueue*&) = delete;
+
+    /**
+     * Delete move constructor
+     */
+    WorkQueue(WorkQueue&&) = delete;
+
     /** Destructor.
-     *
-     * The destructor frees resources (mutex and condition).
      */
     ~WorkQueue() = default;
 
@@ -108,11 +122,10 @@ public:
      *
      * @param[in] item - the item to add to the queue.
      */
-    template <typename Q, typename = typename std::enable_if<std::is_convertible<Q, T>::value>::type>
-    void add(Q&& item, bool ignore_max_limit = false)
+    template <typename Q, typename = typename std::enable_if<std::is_convertible<Q, T>::value>::type> void add(Q&& item)
     {
         std::unique_lock<std::mutex> m_lock { m_mutex };
-        m_cons_condv.wait(m_lock, [&m_queue] { return m_queue.size() == MAX_QUEUE_SIZE; });
+        m_cons_condv.wait(m_lock, [this] { return m_queue.size() != MAX_QUEUE_SIZE; });
         bool is_empty = m_queue.empty();
         m_queue.push_back(std::forward<Q>(item));
         if (is_empty)
@@ -132,7 +145,7 @@ public:
     {
         static_assert(std::is_nothrow_copy_constructible<T>::value && std::is_nothrow_move_constructible<T>::value);
         std::unique_lock<std::mutex> m_lock { m_mutex };
-        m_prod_condv.wait(m_lock, [&m_queue] { return m_queue.empty(); });
+        m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
         bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         T item = m_queue.front();
         m_queue.pop_front();
@@ -144,7 +157,7 @@ public:
     void remove(T& src)
     {
         std::unique_lock<std::mutex> m_lock { m_mutex };
-        m_prod_condv.wait(m_lock, [&m_queue] { return m_queue.empty(); });
+        m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
         bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         src = m_queue.front();
         m_queue.pop_front();
