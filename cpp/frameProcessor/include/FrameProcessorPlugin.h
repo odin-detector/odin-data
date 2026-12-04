@@ -289,19 +289,29 @@ private:
         }
         param_prefix += "allowed_values[]";
 
-        auto itr = metadata.second.allowed_values_.begin();
-        auto end = metadata.second.allowed_values_.end();
-        for (; itr != end; ++itr) {
-            switch (itr->which()) {
-            case 1:
-                message.set_param(param_prefix, boost::get<std::string>(*itr));
-                break;
-            case 2:
-                message.set_param(param_prefix, boost::get<int>(*itr));
-                break;
-            default:
+        struct VariantVisitor : public boost::static_visitor<void> {
+            VariantVisitor(OdinData::IpcMessage& message, std::string& param_prefix) :
+                message_ { message },
+                param_prefix_ { param_prefix }
+            {
+            }
+            void operator()(const std::string& val) const
+            {
+                message_.set_param(param_prefix_, val);
+            }
+            void operator()(int val) const
+            {
+                message_.set_param(param_prefix_, val);
+            }
+            void operator()(boost::blank) const
+            {
                 return;
-            };
+            }
+            OdinData::IpcMessage& message_;
+            std::string param_prefix_;
+        };
+        for (const auto& it : metadata.second.allowed_values_) {
+            boost::apply_visitor(VariantVisitor(message, param_prefix), it);
         }
     }
 
