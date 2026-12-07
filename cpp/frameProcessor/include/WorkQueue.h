@@ -63,19 +63,19 @@ template <typename T, size_t MAX_QUEUE_SIZE = 8> class WorkQueue {
         std::size_t capacity_;
     };
     /** memory for circular buffer */
-    unsigned char free_list_mem_[(sizeof(T) * MAX_QUEUE_SIZE)];
+    alignas(T) unsigned char free_list_mem_[(sizeof(T) * MAX_QUEUE_SIZE)];
     /** A custom allocator that conforms to the std::allocator class */
     PreAllocatedAllocator<T> inplace_buffer_alloc_;
-    /** Queue (list) of worker items queued for processing */
-    boost::circular_buffer<T, PreAllocatedAllocator<T>> m_queue;
     /** Mutex for locking the queue */
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     /** Condition variable for waking up blocked consumer threads when a new item is added to the previously empty queue
      */
     std::condition_variable m_prod_condv;
     /** Condition variable for waking up blocked producer threads when an item is removed from the previously full queue
      */
     std::condition_variable m_cons_condv;
+    /** Queue (list) of worker items queued for processing */
+    boost::circular_buffer<T, PreAllocatedAllocator<T>> m_queue;
 
 public:
     /** Default Constructor.
@@ -83,7 +83,7 @@ public:
      * The constructor initialises the mutex and condition required for the class.
      */
     WorkQueue() :
-        inplace_buffer_alloc_(reinterpret_cast<T*>(free_list_mem_), sizeof(free_list_mem_)),
+        inplace_buffer_alloc_(reinterpret_cast<T*>(free_list_mem_), MAX_QUEUE_SIZE),
         m_queue(MAX_QUEUE_SIZE, inplace_buffer_alloc_)
     {
     }
@@ -101,7 +101,7 @@ public:
     /**
      * Delete move assignment operator
      */
-    WorkQueue& operator=(WorkQueue*&) = delete;
+    WorkQueue& operator=(WorkQueue&&) = delete;
 
     /**
      * Delete move constructor
@@ -126,7 +126,7 @@ public:
         bool is_empty = m_queue.empty();
         m_queue.push_back(std::forward<Q>(item));
         if (is_empty)
-            m_prod_condv.notify_one();
+            m_prod_condv.notify_all();
     }
 
     /** Remove an item from the queue.
@@ -143,7 +143,7 @@ public:
         std::unique_lock<std::mutex> m_lock { m_mutex };
         m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
         bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
-        T item = m_queue.front();
+        T item { std::move(m_queue.front()) };
         m_queue.pop_front();
         if (is_full)
             m_cons_condv.notify_one();
@@ -155,7 +155,7 @@ public:
         std::unique_lock<std::mutex> m_lock { m_mutex };
         m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
         bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
-        src = m_queue.front();
+        src = std::move(m_queue.front());
         m_queue.pop_front();
         if (is_full)
             m_cons_condv.notify_one();
@@ -165,11 +165,10 @@ public:
      *
      * @return the size of the queue.
      */
-    int size()
+    int size() const
     {
-        m_mutex.lock();
+        std::lock_guard<std::mutex> guard { m_mutex };
         int size = m_queue.size();
-        m_mutex.unlock();
         return size;
     }
 
