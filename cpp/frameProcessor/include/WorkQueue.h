@@ -123,7 +123,6 @@ public:
     {
         std::unique_lock<std::mutex> m_lock { m_mutex };
         m_cons_condv.wait(m_lock, [this] { return m_queue.size() != MAX_QUEUE_SIZE; });
-        bool is_empty = m_queue.empty();
         m_queue.push_back(std::forward<Q>(item));
         m_prod_condv.notify_all();
     }
@@ -141,7 +140,6 @@ public:
         static_assert(std::is_nothrow_copy_constructible<T>::value && std::is_nothrow_move_constructible<T>::value);
         std::unique_lock<std::mutex> m_lock { m_mutex };
         m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
-        bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         T item { std::move(m_queue.front()) };
         m_queue.pop_front();
         m_cons_condv.notify_one();
@@ -152,7 +150,6 @@ public:
     {
         std::unique_lock<std::mutex> m_lock { m_mutex };
         m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
-        bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         src = std::move(m_queue.front());
         m_queue.pop_front();
         m_cons_condv.notify_one();
