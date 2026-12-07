@@ -165,11 +165,10 @@ public:
      *
      * @return the size of the queue.
      */
-    int size() const
+    std::size_t size() const
     {
         std::lock_guard<std::mutex> guard { m_mutex };
-        int size = m_queue.size();
-        return size;
+        return m_queue.size();
     }
 
     /**
