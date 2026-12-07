@@ -125,8 +125,7 @@ public:
         m_cons_condv.wait(m_lock, [this] { return m_queue.size() != MAX_QUEUE_SIZE; });
         bool is_empty = m_queue.empty();
         m_queue.push_back(std::forward<Q>(item));
-        if (is_empty)
-            m_prod_condv.notify_all();
+        m_prod_condv.notify_all();
     }
 
     /** Remove an item from the queue.
@@ -145,8 +144,7 @@ public:
         bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         T item { std::move(m_queue.front()) };
         m_queue.pop_front();
-        if (is_full)
-            m_cons_condv.notify_one();
+        m_cons_condv.notify_one();
         return item;
     }
 
@@ -157,8 +155,7 @@ public:
         bool is_full = m_queue.size() == MAX_QUEUE_SIZE;
         src = std::move(m_queue.front());
         m_queue.pop_front();
-        if (is_full)
-            m_cons_condv.notify_one();
+        m_cons_condv.notify_one();
     }
 
     /** Return the size of the queue.
