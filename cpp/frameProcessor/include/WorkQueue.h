@@ -142,7 +142,7 @@ public:
         m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
         T item { std::move(m_queue.front()) };
         m_queue.pop_front();
-        m_cons_condv.notify_one();
+        m_cons_condv.notify_all();
         return item;
     }
 
@@ -152,7 +152,7 @@ public:
         m_prod_condv.wait(m_lock, [this] { return !m_queue.empty(); });
         src = std::move(m_queue.front());
         m_queue.pop_front();
-        m_cons_condv.notify_one();
+        m_cons_condv.notify_all();
     }
 
     /** Return the size of the queue.
