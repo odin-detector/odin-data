@@ -291,12 +291,7 @@ void FrameProcessorPlugin::callback(boost::shared_ptr<Frame> frame)
     struct timespec start_time;
     struct timespec end_time;
     // Check if the frame is tagged as an end of acquisition
-    if (frame->get_end_of_acquisition()) {
-        // This frame is tagged as EOA.  Call the cleanup method
-        // and then automatically push the frame object
-        this->process_end_of_acquisition();
-        this->push(frame);
-    } else {
+    if (__glibc_likely(!frame->get_end_of_acquisition())) {
         // This is a standard frame so process and record the time taken
         gettime(&start_time);
         this->process_frame(frame);
@@ -304,15 +299,12 @@ void FrameProcessorPlugin::callback(boost::shared_ptr<Frame> frame)
         uint64_t ts = elapsed_us(start_time, end_time);
         // Update process_frame performance stats
         process_duration_.update(ts);
+    } else {
+        // This frame is tagged as EOA.  Call the cleanup method
+        // and then automatically push the frame object
+        this->process_end_of_acquisition();
+        this->push(frame);
     }
-}
-
-void FrameProcessorPlugin::notify_end_of_acquisition()
-{
-    // Create an EndOfAcquisitionFrame object and push it through the processing chain
-    boost::shared_ptr<EndOfAcquisitionFrame> eoa
-        = boost::shared_ptr<EndOfAcquisitionFrame>(new EndOfAcquisitionFrame());
-    this->push(eoa);
 }
 
 /** Push the supplied frame to any registered callbacks.
