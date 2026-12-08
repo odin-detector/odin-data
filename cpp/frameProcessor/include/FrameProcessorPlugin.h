@@ -138,7 +138,6 @@ public:
     }
     void remove_callback(const std::string& name);
     void remove_all_callbacks();
-    void notify_end_of_acquisition();
     void callback(boost::shared_ptr<Frame> frame);
     /** return the latest ts of config/status metadata for this plugin instance */
     __attribute__((always_inline)) int64_t get_config_ts() const
