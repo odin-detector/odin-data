@@ -14,6 +14,7 @@
 
 #include "Frame.h"
 #include "WorkQueue.h"
+#include "logging.h"
 
 namespace FrameProcessor {
 /** Interface to provide producer/consumer base processing of Frame objects.
@@ -26,7 +27,10 @@ namespace FrameProcessor {
 class IFrameCallback {
 public:
     /** Construct a new IFrameCallback object */
-    IFrameCallback() = default;
+    IFrameCallback() :
+        run_ { false }
+    {
+    }
     ~IFrameCallback() = default;
     WorkQueue<boost::shared_ptr<Frame>>& getWorkQueue()
     {
@@ -39,9 +43,12 @@ public:
      */
     void start()
     {
+        if (thread_.joinable()) {
+            return;
+        }
         // Set the run condition to true
         // the memory order is relaxed BECAUSE the thread has not started
-        // POSIX guarantees that the value in run_ will be visible before the thread reads it!
+        // C++ Standard guarantees that the value in run_ will be visible before the thread reads it!
         run_.store(true, std::memory_order_relaxed);
         // Now start the worker thread to monitor the queue
         thread_ = std::thread(&IFrameCallback::workerTask, this);
@@ -54,11 +61,13 @@ public:
      */
     void stop()
     {
+        if (!thread_.joinable()) {
+            return;
+        }
         // Set the run condition flag to false
         run_.store(false, std::memory_order_relaxed);
         // Now notify the work queue we have finished by adding a nullptr
-        boost::shared_ptr<Frame> nullMsg;
-        queue_.add(nullMsg);
+        queue_.add(boost::shared_ptr<Frame> {});
         thread_.join();
     }
 
@@ -88,8 +97,10 @@ private:
      */
     void workerTask()
     {
+        // Configure logging for this thread
+        OdinData::configure_logging_mdc(OdinData::app_path.c_str());
         // Check the queue for messages
-        while (run_.load(std::memory_order::memory_order_relaxed)) {
+        while (run_.load(std::memory_order_relaxed)) {
             boost::shared_ptr<Frame> msg = queue_.remove();
             if (msg) {
                 // Once we have a message, call the callback
