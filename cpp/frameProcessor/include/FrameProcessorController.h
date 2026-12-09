@@ -143,7 +143,7 @@ private:
     /** Did an error occur during the thread initialisation */
     bool threadInitError_;
     /** Have we sent sent the shutdown command to the plugins */
-    bool pluginShutdownSent_;
+    std::atomic<bool> pluginShutdownSent_;
     /** Have we successfully shutdown */
     bool shutdown_;
     /** ZMQ context for IPC channels */
