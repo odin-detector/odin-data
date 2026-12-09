@@ -25,7 +25,7 @@ namespace OdinData {
  */
 template <typename BaseClass, typename SubClass> boost::shared_ptr<BaseClass> maker()
 {
-    boost::shared_ptr<BaseClass> ptr = boost::shared_ptr<BaseClass>(new SubClass);
+    boost::shared_ptr<BaseClass> ptr = boost::make_shared<BaseClass>(SubClass);
     return ptr;
 }
 
