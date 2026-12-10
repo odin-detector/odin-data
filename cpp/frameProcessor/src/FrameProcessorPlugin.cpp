@@ -291,7 +291,7 @@ void FrameProcessorPlugin::callback(boost::shared_ptr<Frame> frame)
     struct timespec start_time;
     struct timespec end_time;
     // Check if the frame is tagged as an end of acquisition
-    if (__glibc_likely(!frame->get_end_of_acquisition())) {
+    if (__builtin_expect(!frame->get_end_of_acquisition(), 1)) {
         // This is a standard frame so process and record the time taken
         gettime(&start_time);
         this->process_frame(frame);
@@ -315,7 +315,7 @@ void FrameProcessorPlugin::callback(boost::shared_ptr<Frame> frame)
  *
  * \param[in] frame - Pointer to the frame.
  */
-void FrameProcessorPlugin::push(boost::shared_ptr<Frame> frame)
+void FrameProcessorPlugin::push(boost::shared_ptr<Frame> frame) const
 {
     thread_local bool err_frame = false;
     if (!frame->get_end_of_acquisition() && !frame->is_valid()) {
@@ -351,7 +351,7 @@ void FrameProcessorPlugin::push(boost::shared_ptr<Frame> frame)
  * \param[in] plugin_name - Name of the plugin to send the frame to.
  * \param[in] frame - Pointer to the frame.
  */
-void FrameProcessorPlugin::push(const std::string& plugin_name, boost::shared_ptr<Frame> frame)
+void FrameProcessorPlugin::push(const std::string& plugin_name, boost::shared_ptr<Frame> frame) const
 {
     thread_local bool err_frame = false;
     if (!frame->get_end_of_acquisition() && !frame->is_valid()) {
@@ -369,10 +369,9 @@ void FrameProcessorPlugin::push(const std::string& plugin_name, boost::shared_pt
     }
     err_frame && (err_frame = false);
     if (blocking_callbacks_.find(plugin_name) != blocking_callbacks_.end()) {
-        blocking_callbacks_[plugin_name](frame);
+        blocking_callbacks_.at(plugin_name)(frame);
     }
     if (callbacks_.find(plugin_name) != callbacks_.end()) {
-        // callbacks_[plugin_name].get().add(frame);
         callbacks_.at(plugin_name).get().add(frame);
     }
 }

@@ -139,6 +139,11 @@ public:
     void remove_callback(const std::string& name);
     void remove_all_callbacks();
     void callback(boost::shared_ptr<Frame> frame);
+    void notify_end_of_acquisition() const
+    {
+        // Create an EndOfAcquisitionFrame object and push it through the processing chain
+        this->push(boost::make_shared<EndOfAcquisitionFrame>());
+    }
     /** return the latest ts of config/status metadata for this plugin instance */
     __attribute__((always_inline)) int64_t get_config_ts() const
     {
@@ -166,8 +171,8 @@ protected:
         auto val = std::chrono::duration_cast<std::chrono::microseconds>(time_stamp_ms.time_since_epoch());
         this->status_ts_ = val.count();
     }
-    void push(boost::shared_ptr<Frame> frame);
-    void push(const std::string& plugin_name, boost::shared_ptr<Frame> frame);
+    void push(boost::shared_ptr<Frame> frame) const;
+    void push(const std::string& plugin_name, boost::shared_ptr<Frame> frame) const;
 
     using ParameterMetadataMap_t = std::unordered_map<std::string, ParamMetadata>;
     using All_val_vec_t = std::vector<ParamMetadata::allowed_values_t>;
