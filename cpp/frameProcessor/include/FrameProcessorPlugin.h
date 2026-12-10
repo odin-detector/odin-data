@@ -22,6 +22,9 @@
 #include "MetaMessagePublisher.h"
 #include "ParamMetadata.h"
 
+#include "DebugLevelLogger.h"
+#include "logging.h"
+
 #include <log4cxx/basicconfigurator.h>
 #include <log4cxx/helpers/exception.h>
 #include <log4cxx/logger.h>
@@ -38,7 +41,9 @@ namespace FrameProcessor {
  * Frame objects between plugins. It also provides methods for configuring
  * plugins and for retrieving status from plugins.
  */
-class FrameProcessorPlugin : public IFrameCallback, public OdinData::IVersionedObject, public MetaMessagePublisher {
+class FrameProcessorPlugin : public IFrameCallback<FrameProcessorPlugin>,
+                             public OdinData::IVersionedObject,
+                             public MetaMessagePublisher {
 public:
     FrameProcessorPlugin();
     virtual ~FrameProcessorPlugin();
@@ -77,10 +82,68 @@ public:
     void add_performance_stats(OdinData::IpcMessage& status);
     void reset_performance_stats();
     void version(OdinData::IpcMessage& status);
-    void register_callback(const std::string& name, boost::shared_ptr<IFrameCallback> cb, bool blocking = false);
+    /**
+     * Registers another plugin for frame callbacks from this plugin.
+     *
+     * The callback interface (which will be another plugin) is stored in
+     * our map, indexed by name. If the callback already exists within our
+     * map then this is a no-op.
+     *
+     * @param[in] name - Index of the callback (plugin index).
+     * @param[in] cb - Pointer to an IFrameCallback interface (plugin).
+     * @param[in] blocking - Whether call should block.
+     */
+    template <typename CallBackDerivedClass>
+    void register_callback(
+        const std::string& name,
+        boost::shared_ptr<IFrameCallback<CallBackDerivedClass>> cb,
+        bool blocking = false
+    )
+    {
+        if (blocking) {
+            if (callbacks_.count(name) != 0) {
+                LOG4CXX_WARN(
+                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Non-blocking callback " << name << " already registered with " << name_
+                                             << ". Must be removed before adding blocking callback"
+                );
+            }
+            // Check if we own the callback already
+            else if (blocking_callbacks_.count(name) == 0) {
+                LOG4CXX_DEBUG_LEVEL(
+                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Registering blocking callback " << name << " with " << name_
+                );
+                // Record the callback pointer
+                blocking_callbacks_[name] = cb->callback_func();
+            }
+        } else {
+            if (blocking_callbacks_.count(name) != 0) {
+                LOG4CXX_WARN(
+                    log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Blocking callback " << name << " already registered with " << name_
+                                         << ". Must be removed before adding non-blocking callback"
+                );
+            }
+            // Check if we own the callback already
+            else if (callbacks_.count(name) == 0) {
+                LOG4CXX_DEBUG_LEVEL(
+                    1, log4cxx::Logger::getLogger("FP.FrameProcessorPlugin"),
+                    "Registering non-blocking callback " << name << " with " << name_
+                );
+                // Record the callback pointer
+                callbacks_.emplace(name, std::ref(cb->getWorkQueue()));
+            }
+        }
+    }
     void remove_callback(const std::string& name);
     void remove_all_callbacks();
-    void notify_end_of_acquisition();
+    void callback(boost::shared_ptr<Frame> frame);
+    void notify_end_of_acquisition() const
+    {
+        // Create an EndOfAcquisitionFrame object and push it through the processing chain
+        this->push(boost::make_shared<EndOfAcquisitionFrame>());
+    }
     /** return the latest ts of config/status metadata for this plugin instance */
     __attribute__((always_inline)) int64_t get_config_ts() const
     {
@@ -92,6 +155,8 @@ public:
     }
 
 protected:
+    /** Mutex to make accessing error_messages_ threadsafe */
+    std::mutex mutex_;
     /** function to update the config time-stamp! */
     __attribute__((always_inline)) void update_config_ts(void)
     {
@@ -106,8 +171,8 @@ protected:
         auto val = std::chrono::duration_cast<std::chrono::microseconds>(time_stamp_ms.time_since_epoch());
         this->status_ts_ = val.count();
     }
-    void push(boost::shared_ptr<Frame> frame);
-    void push(const std::string& plugin_name, boost::shared_ptr<Frame> frame);
+    void push(boost::shared_ptr<Frame> frame) const;
+    void push(const std::string& plugin_name, boost::shared_ptr<Frame> frame) const;
 
     using ParameterMetadataMap_t = std::unordered_map<std::string, ParamMetadata>;
     using All_val_vec_t = std::vector<ParamMetadata::allowed_values_t>;
@@ -119,7 +184,7 @@ protected:
     template <typename TYPE> using is_all_vals_vec = std::is_same<typename std::decay<TYPE>::type, All_val_vec_t>;
     template <typename TYPE> using is_datatype = std::is_same<typename std::decay<TYPE>::type, ParamMetadata::Datatype>;
     template <typename TYPE>
-    using is_str_conv = std::is_convertible<TYPE, std::string>; // can convert TYPE o std::string
+    using is_str_conv = std::is_convertible<TYPE, std::string>; // can convert TYPE to std::string
     template <typename DataType_, typename Allowed_>
     using enableif_t = typename std::enable_if<
         (is_str_conv<DataType_>::value || is_datatype<DataType_>::value) && is_all_vals_vec<Allowed_>::value>::type;
@@ -129,13 +194,13 @@ protected:
 
     /**
      * Helper functions construct the hash_map's elements in-place
-     * \param[in] param: key for the ParamMetadata value-object. it is moved to trigger the move-semantics
+     * @param[in] param: key for the ParamMetadata value-object. it is moved to trigger the move-semantics
      *                                    of the key-element in the pair
-     * \param[in] access_mode, min, max: arguments for ParamMetadata's constructor. They are not moved
+     * @param[in] access_mode, min, max: arguments for ParamMetadata's constructor. They are not moved
      *                                    since the constructor of ParamMetadata accepts lvalues as references.
-     * \param[in] type:           For this argument, the template function ONLY allows std::string
+     * @param[in] type:           For this argument, the template function ONLY allows std::string
      *                                    convertible types OR ParamMetadata::Datatype enum values to be passed im!
-     * \param[in] allowed_values: For this argument, the template function ONLY allows
+     * @param[in] allowed_values: For this argument, the template function ONLY allows
      *                                    std::vector<ParamMetadata::allowed_values_t> types to be passed in!
      *
      * Illustrative Usecase in YourPlugin.
@@ -206,9 +271,6 @@ protected:
     }
 
 private:
-    /** Pointer to logger */
-    LoggerPtr logger_;
-
     ParameterMetadataMap_t config_metadata_;
     ParameterMetadataMap_t status_metadata_;
 
@@ -229,26 +291,33 @@ private:
         if (metadata.second.max_ != ParamMetadata::MAX_UNSET) {
             message.set_param(param_prefix + "max", metadata.second.max_);
         }
-
         param_prefix += "allowed_values[]";
 
-        auto itr = metadata.second.allowed_values_.begin();
-        auto end = metadata.second.allowed_values_.end();
-        for (; itr != end; ++itr) {
-            switch (itr->which()) {
-            case 1:
-                message.set_param(param_prefix, boost::get<std::string>(*itr));
-                break;
-            case 2:
-                message.set_param(param_prefix, boost::get<int>(*itr));
-                break;
-            default:
+        struct VariantVisitor : public boost::static_visitor<void> {
+            VariantVisitor(OdinData::IpcMessage& message, std::string& param_prefix) :
+                message_ { message },
+                param_prefix_ { param_prefix }
+            {
+            }
+            void operator()(const std::string& val) const
+            {
+                message_.set_param(param_prefix_, val);
+            }
+            void operator()(int val) const
+            {
+                message_.set_param(param_prefix_, val);
+            }
+            void operator()(boost::blank) const
+            {
                 return;
-            };
+            }
+            OdinData::IpcMessage& message_;
+            std::string param_prefix_;
+        };
+        for (const auto& it : metadata.second.allowed_values_) {
+            boost::apply_visitor(VariantVisitor(message, param_prefix), it);
         }
     }
-
-    void callback(boost::shared_ptr<Frame> frame);
 
     /**
      * This is called by the callback method when any new frames have
@@ -262,15 +331,13 @@ private:
     /** Name of this plugin */
     std::string name_;
     /** Map of registered plugins for callbacks, indexed by name */
-    std::map<std::string, boost::shared_ptr<IFrameCallback>> callbacks_;
+    std::unordered_map<std::string, std::reference_wrapper<WorkQueue<boost::shared_ptr<Frame>>>> callbacks_;
     /** Map of registered plugins for blocking callbacks, indexed by name */
-    std::map<std::string, boost::shared_ptr<IFrameCallback>> blocking_callbacks_;
+    std::unordered_map<std::string, std::function<void(boost::shared_ptr<Frame>)>> blocking_callbacks_;
     /** Error message array */
     std::vector<std::string> error_messages_;
     /** Warning message array */
     std::vector<std::string> warning_messages_;
-    /** Mutex to make accessing error_messages_ threadsafe */
-    boost::mutex mutex_;
     /** process_frame performance stats */
     CallDuration process_duration_;
     /** time-stamp to represent the version of config structure */
