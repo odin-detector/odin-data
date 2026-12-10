@@ -139,6 +139,11 @@ public:
     void remove_callback(const std::string& name);
     void remove_all_callbacks();
     void callback(boost::shared_ptr<Frame> frame);
+    void notify_end_of_acquisition() const
+    {
+        // Create an EndOfAcquisitionFrame object and push it through the processing chain
+        this->push(boost::make_shared<EndOfAcquisitionFrame>());
+    }
     /** return the latest ts of config/status metadata for this plugin instance */
     __attribute__((always_inline)) int64_t get_config_ts() const
     {
