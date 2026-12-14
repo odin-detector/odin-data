@@ -20,7 +20,7 @@
 namespace FrameProcessor {
 /** Interface to provide producer/consumer base processing of Frame objects.
  *
- * The IFrameCallback class is a pure virtual class (interface) that must be
+ * The IFrameCallback class is an (interface) template class that must be
  * subclassed and the callback method overridden for use. It provides a WorkQueue
  * for Frame object pointers that allow plugin chains to be created which can
  * each process the Frame object within their own thread.
@@ -32,7 +32,16 @@ public:
         run_ { false }
     {
     }
-    ~IFrameCallback() = default;
+
+    ~IFrameCallback() noexcept
+    {
+        try {
+            stop();
+        } catch (...) {
+            LOG4CXX_ERROR(log4cxx::Logger::getLogger("FP.IFrameCallback"), "Destructor: Thread join failed!");
+        }
+    }
+
     WorkQueue<boost::shared_ptr<Frame>>& getWorkQueue()
     {
         return queue_;
@@ -66,7 +75,7 @@ public:
             return;
         }
         // Set the run condition flag to false
-        run_.store(false, std::memory_order_relaxed);
+        run_.store(false, std::memory_order_release);
         // Now notify the work queue we have finished by adding a nullptr
         queue_.add(boost::shared_ptr<Frame> {});
         thread_.join();
@@ -105,7 +114,7 @@ private:
         // Configure logging for this thread
         OdinData::configure_logging_mdc(OdinData::app_path.c_str());
         // Check the queue for messages
-        while (run_.load(std::memory_order_relaxed)) {
+        while (run_.load(std::memory_order_acquire)) {
             boost::shared_ptr<Frame> msg = queue_.remove();
             if (msg) {
                 // Once we have a message, call the callback
