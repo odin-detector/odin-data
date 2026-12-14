@@ -24,6 +24,9 @@ namespace FrameProcessor {
  * subclassed and the callback method overridden for use. It provides a WorkQueue
  * for Frame object pointers that allow plugin chains to be created which can
  * each process the Frame object within their own thread.
+ *  @note: stop() and start() should always be called by the SAME thread!
+ *        If called by different threads, race conditions WILL occur!
+ *        Code refactor needed to call in multiple threads.
  */
 template <typename SubClass> class IFrameCallback {
 public:
