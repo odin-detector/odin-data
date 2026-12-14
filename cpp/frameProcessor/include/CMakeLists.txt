@@ -27,6 +27,6 @@ SET(HEADERS DataBlock.h
             ParameterPublishPlugin.h
             SharedMemoryPlugin.h
             WrappedFrame.h
-            FrameSimulatorPlugin.h)
+            FrameGeneratorPlugin.h)
 
 INSTALL(FILES ${HEADERS} DESTINATION include/frameProcessor)

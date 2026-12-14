@@ -13,7 +13,7 @@ file(GLOB LIB_SOURCES DataBlock.cpp
                       MetaMessagePublisher.cpp
                       CallDuration.cpp
                       WatchdogTimer.cpp
-                      FrameSimulatorPlugin.cpp)
+                      FrameGeneratorPlugin.cpp)
 
 # Add library for common plugin code
 add_library(${LIB_PROCESSOR} SHARED ${LIB_SOURCES})
