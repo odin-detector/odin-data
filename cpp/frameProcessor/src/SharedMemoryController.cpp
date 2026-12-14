@@ -167,7 +167,7 @@ void SharedMemoryController::handleRxChannel()
                     );
 
                     // call some registerd function here // NOTE FAMOUS
-                    if (!callback_.empty())
+                    if (!callback_)
                         callback_(frame);
 
                 } else {
