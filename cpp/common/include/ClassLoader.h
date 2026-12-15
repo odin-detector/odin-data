@@ -8,6 +8,7 @@
 #ifndef ODIN_DATA_CLASSLOADER_H_
 #define ODIN_DATA_CLASSLOADER_H_
 
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <dlfcn.h>
 #include <map>
@@ -25,7 +26,7 @@ namespace OdinData {
  */
 template <typename BaseClass, typename SubClass> boost::shared_ptr<BaseClass> maker()
 {
-    boost::shared_ptr<BaseClass> ptr = boost::make_shared<BaseClass>(SubClass);
+    boost::shared_ptr<BaseClass> ptr = boost::make_shared<SubClass>();
     return ptr;
 }
 
