@@ -5,6 +5,7 @@
  *      Author: gnx91527
  */
 
+#include "Allocator.hpp"
 #include "DebugLevelLogger.h"
 #include "EndOfAcquisitionFrame.h"
 #include "SharedBufferFrame.h"
@@ -158,9 +159,9 @@ void SharedMemoryController::handleRxChannel()
 
                     // Create a frame object and copy in the raw frame data
                     int frame_number = rxMsg.get_param<int>("frame", 0);
-
-                    boost::shared_ptr<SharedBufferFrame> frame;
-                    frame = boost::make_shared<SharedBufferFrame>(
+                    PoolAllocator<DataBlockFrame> allocator {};
+                    auto frame = boost::allocate_shared<SharedBufferFrame>(
+                        allocator,
                         FrameMetaData { frame_number, "raw", FrameProcessor::raw_64bit, "",
                                         std::vector<unsigned long long>() },
                         sbm_->get_buffer_address(bufferID), sbm_->get_buffer_size(), bufferID, txChannel_
