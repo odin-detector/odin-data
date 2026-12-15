@@ -36,7 +36,7 @@ namespace FrameProcessor {
  * shared memory location is available for re-use.
  */
 class SharedMemoryController {
-    typedef boost::function<void(boost::shared_ptr<Frame> frame)> TProcess_frame_cb;
+    typedef std::function<void(boost::shared_ptr<Frame> frame)> TProcess_frame_cb;
 
 public:
     SharedMemoryController(OdinData::IpcReactor& reactor, const std::string& rxEndPoint, const std::string& txEndPoint);

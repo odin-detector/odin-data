@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <boost/shared_ptr.hpp>
+#include <functional>
 #include <thread>
 
 #include "Frame.h"
@@ -19,19 +20,31 @@
 namespace FrameProcessor {
 /** Interface to provide producer/consumer base processing of Frame objects.
  *
- * The IFrameCallback class is a pure virtual class (interface) that must be
- * subclassed and the callback method overridden for use. It provides a WorkQueue
+ * The IFrameCallback class is an (interface) template class that must be
+ * SubClass-ed and the callback method implemented for use. It provides a WorkQueue
  * for Frame object pointers that allow plugin chains to be created which can
  * each process the Frame object within their own thread.
+ *  @note: stop() and start() should always be called by the SAME thread!
+ *        If called by different threads, race conditions WILL occur!
+ *        Code refactor needed to call in multiple threads.
  */
-class IFrameCallback {
+template <typename SubClass> class IFrameCallback {
 public:
     /** Construct a new IFrameCallback object */
-    IFrameCallback() :
+    constexpr IFrameCallback() noexcept :
         run_ { false }
     {
     }
-    ~IFrameCallback() = default;
+
+    ~IFrameCallback() noexcept
+    {
+        try {
+            stop();
+        } catch (...) {
+            LOG4CXX_ERROR(log4cxx::Logger::getLogger("FP.IFrameCallback"), "Destructor: Thread join failed!");
+        }
+    }
+
     WorkQueue<boost::shared_ptr<Frame>>& getWorkQueue()
     {
         return queue_;
@@ -51,7 +64,7 @@ public:
         // C++ Standard guarantees that the value in run_ will be visible before the thread reads it!
         run_.store(true, std::memory_order_relaxed);
         // Now start the worker thread to monitor the queue
-        thread_ = std::thread(&IFrameCallback::workerTask, this);
+        thread_ = std::thread(&IFrameCallback<SubClass>::workerTask, this);
     }
     /** Stop the worker thread.
      * Check this object is working. Set the run_ flag to false and then
@@ -65,20 +78,24 @@ public:
             return;
         }
         // Set the run condition flag to false
-        run_.store(false, std::memory_order_relaxed);
+        run_.store(false, std::memory_order_release);
         // Now notify the work queue we have finished by adding a nullptr
         queue_.add(boost::shared_ptr<Frame> {});
         thread_.join();
     }
 
-    /** Callback for when ever a new Frame is available.
+    /** Returns a callback method for it's derived class type.
      *
-     * Pure virtual method, must be implemented by subclass. This will be called
-     * whenever a new Frame is placed onto the WorkQueue.
+     * This will be called when registering a callback method.
      *
-     * @param[in] frame - pointer to Frame object ready for processing by the IFrameCallback subclass.
+     * @return std::function<void(boost::shared_ptr<Frame>> object to be registered!
      */
-    virtual void callback(boost::shared_ptr<Frame> frame) = 0;
+    std::function<void(boost::shared_ptr<Frame>)> callback_func()
+    {
+        return [derived_ptr = static_cast<SubClass*>(this)](boost::shared_ptr<Frame> frame) {
+            derived_ptr->callback(frame);
+        };
+    }
 
 private:
     /** WorkQueue for Frame object pointers */
@@ -92,19 +109,18 @@ private:
      * The thread executes in a continuous loop until the run_ flag is set to false.
      * The thread blocks on the remove call of the WorkQueue, waiting until a new Frame
      * is available. As soon as a Frame becomes available the remove call returns and this
-     * method calls the callback method (which is pure virtual and must be implemented by
-     * a subclass).
+     * method calls the callback method (which must be implemented by SubClass).
      */
     void workerTask()
     {
         // Configure logging for this thread
         OdinData::configure_logging_mdc(OdinData::app_path.c_str());
         // Check the queue for messages
-        while (run_.load(std::memory_order_relaxed)) {
+        while (run_.load(std::memory_order_acquire)) {
             boost::shared_ptr<Frame> msg = queue_.remove();
             if (msg) {
                 // Once we have a message, call the callback
-                this->callback(msg);
+                (static_cast<SubClass*>(this))->callback(msg);
             }
         }
     }
