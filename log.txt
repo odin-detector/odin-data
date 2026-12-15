@@ -1,0 +1,790 @@
+commit 16d935d0b68617d8b3b86e68baa94ed6ddb00539
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Tue Dec 15 11:34:54 2026 +0000
+
+    Remove Pure Virtual callback() in IFrameCallback (#650)
+    
+    * Remove Virtual callback() in IFrameCallback
+    
+    Use CRTP to elide the virtual dispatch of IFrameCallback::callback().
+    Delete the IFrameCallback::callback() pure virtual method.
+    Make IFrameCallback a template class that takes its derived class as its template parameter (CRTP) and cast down to access its callback() implementation.
+    Implement IFrameCallback::callback_func():
+            IFrameCallback::callback_func() returns an std::function<void(boost::shared_ptr<frameProcessor::Frame>)> object.
+    Change the callback_ and block_callbacks member functions of FrameProcessorPlugin to hold a WorkQueue<boost::shared_ptr<Frame>> and std::function<void(boost::shared_ptr<Frame>)> values, respectively.
+    Update client classes and unit test modules of IFrameCallback to reflect the change.
+    
+    * Minor FrameProcessorPlugin Refactor
+    
+    Convert boost::mutex to std::mutex.
+    Make the mutex_ data member protected rather than private to allow child classes access to it.
+    Make the std::map members for callbacks std::unordered_maps.
+    Inline the call for getLogger() and delete the private data member.
+    
+    * In FrameProcessorPlugin, use Variant Visitor Format
+    
+    * Improve FrameProcessorPlugin::callback() BP
+    
+    BP - branch prediction.
+    
+    * Fix Issues:
+    
+    Restore FrameProcessorPlugin::notify_end_of_acquisition() method.
+    Add const qualification to FrameProcessorPlugin::push() methods.
+    Switch __glibc_likely to __builtin_expect.
+    
+    * Minor Fixes:
+    
+    Add stop() call to IFrameCallback's destructor.
+    Change IFrameCallback's documentation.
+    Change load/store semantics of IFrameCallback to use acquire/release.
+    
+    * Improve IFrameCallback's Documentation
+    
+    * Convert boost::function to std::function
+    
+    * Fix Compile-time failure in SharedMemoryController
+    
+    * Fix Bug
+    
+    Use the correct boolean conditional for the callback_ member data in SharedMemoryController.
+    
+    * Fix Comments and Typos
+    
+    * Add Noexcept and Constexpr to IFrameCallback constructor
+
+commit dfac27e07893e7d9c839f374894b1f5597b6f440
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Thu Nov 26 11:16:12 2026 +0000
+
+    Update Dockerfile Image's Ubuntu OS to 26.04 and Clang-tidy to 21 (#667)
+    
+    * Update Ubuntu OS to 26.04 and Clang-tidy to 21
+    
+    Fixes #665
+    
+    * Update Clang-format version in Code Check CI to 21
+
+commit aaa64e1da2276157871bef14369f2f0f69f713ec
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Thu Nov 26 11:02:17 2026 +0000
+
+    Delete Hdf5Filters in Dockerfile (#664)
+
+commit 146ad9eb131eaa1ec531153c1eef38ad2e49fe0b
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Wed Dec 9 10:56:15 2026 +0000
+
+    Fix IFrameCallback Class (#649)
+    
+    * Fix IFrameCallback
+    
+    Remove boost::shared_ptr wrapper around the WorkerQueue<boost::shared_ptr<Frame>> object.
+    Remove boost::shared_ptr wrapper around the boost::thread* object.
+    Replace the boost::thread* with an std::thread object. This implicitly fixes the memory leak because the memory allocated was never released.
+    Remove new-operator call for creating the thread object.
+    Delete the redundant logger LOG4CXX object and it's header.
+    Delete the redundant map of confirmed registrations to the worker queue - std::map<std::string, std::string> registrations_:
+            - This object is redundant and it is never used to implement any logic beyond populating or removing elements from the container.
+            - An IFrameCallback object moreso should have no business keeping a registration map. I should be simple callback class for a thread.
+    Add std::thread::join() call to the IFrameCallback::stop() method. This means the control thread will BLOCK until the workertast thread gracefully exists!
+    Delete the redundant working_ boolean member of IFrameCallback. This boolean is simply to signal to the control thread if the worker thread is still working after calling stop().
+    Make the run_ boolean member atomic and use atomic load and store operations. This makes this boolean thread safe!
+    Modify the access member method for the WorkerQueue<boost::shared_ptr<Frame>> member in BloscPluginTest.
+    Inline the entire class in the header file.
+    Fixes #648
+    
+    * Minor Fix
+    
+    Change doc-string prefix.
+    
+    * Change Memory Ordering
+    
+    Change load memory ordering for the run_ boolean value in IFrameCallback::WorkerTask().
+    
+    * Change Memory Order to Relaxed in IFrameCallback
+    
+    * Typo Fixes and Improved Comments
+    
+    * Bug Fixes
+    
+    Make pluginShutdownSent_ atomic.
+    Add joinable() checks to IFrameCallback::start() and IFrameCallback::stop() threads.
+    Restore thread local mdc logging configuration in IFrameCallback header file.
+    Reorder pluginShutdownSent_ store order in FrameProcessorController::shutdown().
+
+commit 09e55446b6309055d166795f945974d577766294
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Mon Nov 30 13:20:51 2026 +0000
+
+    Refactor Frame Class (#647)
+    
+    * Refactor Frame Class
+    
+    Inline class members.
+    Delete redundant image_offset_ member data.
+    Replace the functionality of image_offset_ with the FrameMetaData's frame_offset_.
+    Remove the image_offset argument from Frame's constructor.
+    Remove the image_offset argument from Frame's child classes - DataBlockFrame, EndOfAcquisitionFrame, and SharedBufferFrame.
+    Make Frame a friend of FrameMetaData.
+    
+    * Make Frame::set_meta_data() a Template Method
+    
+    * Make Frame::get_end_of_acquisition() Non-virtual
+    
+    Use a booolean member to indicate of the object is an  End Of Acquisition Frame.
+    
+    * Minor Update
+    
+    Update image_size_ and data_size to be unsigned 64-bit values.
+    Restore set_image_offset().
+    Restore set_image_offset() call in DummyUDPProcessPlugin.
+    
+    * Refactor Frame::is_valid().
+    
+    * Update Frame::set_metadata() Function
+    
+    Update Frame::set_metadata() function to have an overload for rvalue and lvalue function arguments.
+    
+    * Fix Macro Mismatch in EoA Frame Class
+    
+    * Fix Bugs
+    
+    Delete use of uninitialized metadata object in the default constructor of EndOfAcquisitionFrame class.
+    Inline EndOfAcquisitionFrame class, and delete source file.
+    Replace std::memory_order::memory_order_acquire with std::memory_order_acquire, for compatibility with recent compilers.
+    
+    * Minor Fixes
+    
+    Add unit test for EndOfAcqusition frame.
+    Switch callback function in SharedMemoryController to a lambda object.
+    Switch boost::bind implementation to C++11 lambda.
+    
+    * Minor Fixes
+    
+    Add unit test for EndOfAcqusition frame.
+    Switch callback function in SharedMemoryController to a lambda object.
+    Switch boost::bind implementation to C++11 lambda.
+    
+    * Minor Update
+    
+    Change last boost::bind in SharedMemoryPlugin to a lamda.
+    
+    * Minor Fixes
+    
+    Return nullptr in EndOfAcquisitionFrame::get_data_ptr().
+    Delete get_image_ptr() method in EndOfAcquisitionFrame.
+    Make get_image_ptr() method non-virtual.
+    Make frame number -1 in EndOfAcquisitionFrame constructor.
+    Add more tests checks for EndOfAcquisitionFrame.
+    Move thread construction to end of constructor body in SharedMemoryPlugin.
+    
+    * Refactor SharedBufferFrame
+    
+    Fix typos and add comments to EndOfAcquisitionFrame default constructor.
+    Inline method definitions of the SharedBufferFrame class.
+    Convert the IpcChannel raw pointer member of SharedBufferFrame class to an std::reference_wrapper - which is more type safe.
+    Add other asignment and special constructor mehods to SharedBufferFrame.
+    Make the parameterized construcor a template type that takes a universal reference to the passed type.
+    
+    * Delete SharedBufferFrame Copy & Move Assignment Op
+    
+    * Remove Copy Semantics from SharedBufferFrame
+    
+    * Minor Fix to SharedBufferFrame Move Constructor
+
+commit b1f86c4b631e5c8cca367715f8ded7f87d039e70
+Author: Tim Nicholls <tim.nicholls@stfc.ac.uk>
+Date:   Fri Nov 13 16:21:14 2026 +0000
+
+    Fix clang-format errors under Ubuntu 26.04 (#662)
+    
+    * Also pin code_check CI job to ubuntu-26.04 rather than -latest
+    
+    * Fix source formatting errors arising on Ubuntu 26.04 with clang-format 20.1.8
+
+commit 44b081ccc834c19237982ffc2b36771c7d827cd3
+Author: Tim Nicholls <tim.nicholls@stfc.ac.uk>
+Date:   Fri Nov 13 16:20:58 2026 +0000
+
+    Fix the hsize_t type mismatch in HDF5File class (#660)
+
+commit c06f6021492f165c3dc9da75ba15ac080e0ca7ff
+Author: Tim Nicholls <tim.nicholls@stfc.ac.uk>
+Date:   Fri Nov 13 16:20:41 2026 +0000
+
+    Fix RapidJSON template body compilation error on Ubuntu 26 (#659)
+
+commit 240ff9d5df27d3fd22aa9def44bb5bdf0c3d13b7
+Author: Tim Nicholls <tim.nicholls@stfc.ac.uk>
+Date:   Fri Nov 13 16:20:19 2026 +0000
+
+    Make CMake boost finder compatible with Ubuntu 26.04 and later CMake versions (#656)
+
+commit d56969681851db2854dd5d14f7b36e0ae44ab16d
+Author: Tim Nicholls <tim.nicholls@stfc.ac.uk>
+Date:   Fri Nov 13 13:43:19 2026 +0000
+
+    Replace ubuntu-latest with explicit ubuntu-26.04, add ubuntu-24.04 to cpp_test matrix (#657)
+
+commit a80b74a441d3cf6c0d952722da90a1d3c947588e
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Thu Oct 22 17:22:03 2026 +0100
+
+    Rename WrapperFrame to WrappedFrame (#644)
+    
+    * Rename WrapperFram
+    
+    * Rename WrapperFrame to WrappedFrame
+    
+    * Minor Fixes
+    
+    Comment modification for the WrappedFrame class
+    
+    * Update CMakeLists for Header Files
+
+commit 17c80df3d0c47d6acf92586a23b44b0bfcfb17e4
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Wed Oct 21 11:37:05 2026 +0100
+
+    Implement WrapperFrame Class (#642)
+    
+    * Implement Wrapper Frame Class
+    
+    * Fix WrapperFrame comments
+    
+    * Restore Throwing Excepotion in get_size_from_enum
+    
+    * Minor Fixes
+    
+    Update comments with grammatical errors
+    Fix error array size in data_sizes[] array declaration.
+    
+    * Improve Exception String in get_size_from_enum()
+    
+    * Remove set_frame_number() from delete List
+    
+    WrapperFrame: Remove set_frame_number() from delete List of base-class member functions.
+    
+    * Minor Refactor of String Message
+
+commit e7696b0707dfa8fab4383a61f307ed9de13487ac
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Thu Oct 22 10:56:17 2026 +0100
+
+    Refactor FrameMetaData Class (#511)
+    
+    * Refactor FrameMetaData Class
+    
+        Refactor FrameMetaData:
+            Make all methods inline in the header file.
+            Delete FrameMetaData.cpp
+            Modify the parameter_ member data to an unordered_map of string to boost::variant.
+            Remove exception throwing in get_parameter() method.
+            Add Rvalue reference overloads to set_*() methods.
+            Add type_traits constraints to get_parameter() and set_parameter() overloaded methods.
+    
+        Update tests and methods which utilize the FrameMetaData APIs that were modified.
+    
+    * Add NO_EXCEPTION Logic to write_parameter()
+    
+    In HDF5File add check IF the parameter name is present to prevent exception raising.
+    Modify HDF5FileTest test to not check for exceptions raised in write_parameter() test.
+    Fix KafkaProducerPlugin's use of get_parameter().
+    Fix KafkaProducerPluginTest to remove test for unsupported type as method is type_trait constrained.
+    
+    * Modify get_parameter to Return the Raw Value
+    
+    Modify get_parameter(...) method of FrameMetaData to return the raw type OR throw a likely fatal exception!
+    Add is_type() template method to allow clients validate the type of the index string they are requesting from the FrameMetaData object without potentially throwing boost::bad_get exception.
+    Reorder private members declaration to match constructor initializer list order.
+    Add documentation and noexcept-markers to member functions of FrameMetaData.
+    
+    * Add FrameMetaDataTest
+    
+    Add unit test for FrameMetaData.
+    
+    * Minor Refactor Unit Tetst for FrameMetaData
+    
+    * Minor Refactor
+    
+    Remove unused parameer in FrameMetaDataTest.
+    Add a sentinel enum in FrameProcessorDefinitions to the DataTpe enumerations.
+    Make datatype_to_hdf_type() static inline and branchless.
+    Use a union type for the value of the dataset definition name in HDF5File::write_parameter().
+    
+    * Remove Unused parameter in KafkaProducerPlugin.
+    
+    * Minor Refactor
+    
+    * Minor Refactor Fixes
+    
+    Make the switch-case in KafkaProducerPlugin::create_message() a boost::visitor pattern.
+    
+    * Change float_t to float in KafkaProducerPlugin
+
+commit 0211560224ac3c3e90407919cfd310e4c8dc1f2d
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Mon Oct 12 15:01:44 2026 +0100
+
+    Fix Race Condition in WatchdogTimer Class (#577)
+    
+    * Fix Race COndition in WatchdogTimer Class
+    
+    Convert Boost functions - boost::function to C++11-std counterparts - std::function.
+    Remove redundant Boost header files.
+    Add relevant C++ threads library header.
+    Convert std::bind to C++11 Lambda objects.
+    Make the boolean: worker_thread_running_ member variable atomic as multiple threads accesss it.
+    Move the child thread initialization from the WatchdogTimer's constructor initializer list to the constructor's braces where the object is fully instantiated.
+    Remove redundant logger shared_ptr and  make calls to return a shared_ptr directly in the log calls.
+    Simplify the logic of the tick-timer method to reduce conditional branches and use conditional moves.
+    
+    * Add atomic Header.
+    
+    * Minor Refactor
+    
+    Remove need for std::stringstream in WatchdogTimer::call_timeout_callback()
+    Convert boost::bind to a Lambda.
+    
+    * Refactor WatchdogTimer::start_timer() and Fix Bug
+    
+    Make WatchdogTimer::start_timer() acept an rvalue reference to a string.
+    Move the string into the internal function_name_ string member object of the WatchdogTimer.
+    
+    * Minor Fix: WatchdogTimer
+    
+    Make start_timer() function accept copies of the function name.
+
+commit f0d77945222cfeb6d246104a8ff6eeefe9a49a79
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Wed Oct 14 20:31:04 2026 +0100
+
+    Final Warnings Fix and Make Compiler Warning Equal to Error (#634)
+    
+    * Fix Final Warnings and Make Warnings Errors
+    
+    * Remove "switch" Argument from -Werror Flag
+    
+    * Fix Compiler Warnings in DummyUDPFrameDecoder
+    
+    Change boost::shared_ptr<void> to boost::shared_ptr<uint8_t> to match assigned value.
+    
+    * Fix Warning Errors in DummyTCPFrameDecoder
+    
+    * Fix KafkaProducerPlugin Warnings
+    
+    Fix KafkaProducerPlugin warnigns and some unit test Warnings.
+    Add Warnings for uninitialized variables.
+    
+    * Fix KafkaProducerPluginTest Warning
+    
+    * Delete Project Wide CMake Rule
+    
+    Delete project wide CMake rule eliding memory warnings of G++.
+    
+    * Add Suppress Warnings to rapidjson
+
+commit 0957971d4c8546bdfd5c0908b852433487d7e424
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Wed Oct 14 19:07:28 2026 +0100
+
+    Add Timeouts and Live Output to the Existing Test Runner (#631)
+    
+    * Suppress vendored RapidJSON memory warning (#630)
+    
+    * Add timeouts and live output to the existing test runner
+    
+    * Make timeout a constant
+
+commit 2019624a5675fb9ccee4ab048155869079d4deb4
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 17:24:27 2026 +0100
+
+    Suppress vendored RapidJSON memory warning (#630)
+
+commit 3be51432c0fa1efa7fcfd6c33e5da558ed885993
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 17:24:07 2026 +0100
+
+    Replace Variable-length Stack Storage in SegFaultHandler (#629)
+    
+    * Replace variable-length stack storage in SegFaultHandler
+    
+    * Update comment in SegFaultHandler.h
+
+commit 39ae2c2e01d7cdad568ff048e77592adde61aacd
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 12:14:26 2026 +0100
+
+    Replace variable-length arrays in HDF5 tests (#628)
+
+commit 6fc5e6aaae4d7169913c4fa6748096db7d87916b
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 11:34:46 2026 +0100
+
+    Fix Signed Comparison Warning in String Parsing (#627)
+    
+    * Remove unused variables while preserving processing calls
+    
+    * Code Check Fix
+    
+    * Fix signed comparison warning in string parsing
+    
+    * Fix stringparse Mthods Data Type
+    
+    * Fix DIvergent Rebase Changes (Fix Commit)
+    
+    ---------
+    
+    Co-authored-by: Ohisemega <famousalele@gmail.com>
+
+commit df69903ccaa33fe7b0ffd94d1c41e805ae5f80df
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 11:34:25 2026 +0100
+
+    Correct Remaining Container-loop Comparisons (#626)
+    
+    * Remove unused variables while preserving processing calls
+    
+    * Rebase Commit Merge
+    
+    * Correct remaining container-loop comparisons
+    
+    ---------
+    
+    Co-authored-by: Ohisemega <famousalele@gmail.com>
+
+commit 4d8fc283e53eb5a46fd717a80064396a719b0dee
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 11:32:19 2026 +0100
+
+    Correct acquisition offset and frame-count comparisons (#625)
+
+commit 994ef4e9a37b4f541ed8f0cc6861693ffa24039e
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 11:31:51 2026 +0100
+
+    Correct GapFill dimension and index types (#624)
+
+commit 8fa1ffd9fd07bce8b12574938db053647001b4fb
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Tue Oct 13 11:31:10 2026 +0100
+
+    Correct receiver decoder counter and buffer-ID signedness (#623)
+
+commit 94891ff9a5615b3cea4ccf5613a566128ffc414b
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Mon Oct 12 12:14:17 2026 +0100
+
+    Correct simulator index and packet-length signedness (#622)
+
+commit 5513121b8f96f242dbeda6458459e1eb568753b5
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Mon Oct 12 12:13:52 2026 +0100
+
+    Catch allocation exceptions by reference (#621)
+
+commit 1b11c2095bcfc7bf210b62e04e6c47d1de54db97
+Merge: ca5d7453 d6e8d871
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Mon Oct 12 11:41:47 2026 +0100
+
+    Merge pull request #620 from odin-detector/issue-597-define-framemetadata-copy-and-assignment-behavior
+    
+    Define FrameMetaData Copy and Assignment Behavior
+
+commit d6e8d8713504326ea1901aa7bd8a0c7d852529c0
+Author: Mahir Abbas <mabbasest@mahirabbas.com>
+Date:   Wed Oct 7 15:21:03 2026 +0000
+
+    Define FrameMetaData copy and assignment behavior
+
+commit 0651d5f5ad4a7696eefca4f078615a22e67e1da0
+Author: Ohisemega <famousalele@gmail.com>
+Date:   Fri Oct 9 17:09:57 2026 +0000
+
+    Update logger Variable init()
+    
+    Update logger variable to be consisten in DummyUDPFrameDecoder::init().
+
+commit f2413382a389e39caac9e1853aefa7df02e6d9ec
+Author: Ohisemega <famousalele@gmail.com>
+Date:   Fri Oct 9 15:40:25 2026 +0000
+
+    trigger github refresh
+
+commit 6f0fa5aacb9857708e896e02bdbe2a111d2dab10
+Author: Mahir Abbas <mabbasest@mahirabbas.com>
+Date:   Wed Oct 7 15:21:03 2026 +0000
+
+    Use the supplied logger during DummyUDP decoder initialization
+
+commit 9907879777bc7ccc21c585d35c5c3a690667accc
+Author: Ohisemega <famousalele@gmail.com>
+Date:   Fri Oct 9 13:49:14 2026 +0000
+
+    Add Check for Failed Socket Received
+    
+    Add check for failed socket receive in FrameReceiverUDPRxThread::handle_socket_receive().
+
+commit d8111c131fdcee65263abbab1af6b6060d88ddf2
+Author: Ohisemega <famousalele@gmail.com>
+Date:   Wed Oct 7 18:28:42 2026 +0000
+
+    Code Check Fix
+
+commit 8e091401bd93228251b374eef7033ac8cc726d62
+Author: Mahir Abbas <mabbasest@mahirabbas.com>
+Date:   Wed Oct 7 15:21:01 2026 +0000
+
+    Remove unused variables while preserving processing calls
+
+commit ca5d745309e58016fc3b2d207d437329147f6e8c
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:50:48 2026 +0100
+
+    Serialize the supplied IPC timestamp (#618)
+
+commit 1724626f6cdfee50f0eca93c4e4834353f125710
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:50:31 2026 +0100
+
+    Handle Unsupported FrameProcessor Control Commands Explicitly (#617)
+    
+    * Handle unsupported FrameProcessor control commands explicitly
+    
+    * Format Code Check Fix
+    
+    * Add Default Case for handleCtrlChannel()
+    
+    ---------
+    
+    Co-authored-by: Ohisemega <famousalele@gmail.com>
+
+commit 6b98bbc727a03654c60e126e6698b34f344e78d9
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:50:12 2026 +0100
+
+    Give header utility functions inline linkage (#616)
+
+commit de5a8d44965600bc10a8c7921397bf6eed86b9d4
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:49:48 2026 +0100
+
+    Remove ignored return qualifiers from common utilities (#615)
+
+commit a3b9c38bc369f5729c63d64de3679b4d57dc99e6
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:49:26 2026 +0100
+
+    Remove ignored return qualifiers from decoder interfaces (#614)
+
+commit 82abff63ee5f35857e391da62c05b73bb3c64b76
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:49:04 2026 +0100
+
+    Remove Unused Parameter Names from Callback Implementations (#613)
+    
+    * Remove unused parameter names from callback implementations
+    
+    * Fix Code Format Check
+    
+    ---------
+    
+    Co-authored-by: Ohisemega <famousalele@gmail.com>
+
+commit b61d86564da4db8c7ea3444c42785073b0484170
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 16:48:35 2026 +0100
+
+    Remove Unused Variables while Preserving Processing Calls (#612)
+    
+    * Remove unused variables while preserving processing calls
+    
+    * Code Check Fix
+    
+    * Add Check for Failed Socket Received
+    
+    Add check for failed socket receive in FrameReceiverUDPRxThread::handle_socket_receive().
+    
+    ---------
+    
+    Co-authored-by: Ohisemega <famousalele@gmail.com>
+
+commit 80fd06bf2112310dbe1ec5d4685cb6bbdd634371
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Fri Oct 9 13:35:48 2026 +0100
+
+    Correct Initialization Order in Other Classes and Fixtures (#611)
+    
+    * Correct initialization order in other classes and fixtures
+    
+    * Fix Potential Race Condition in FileWriterPlugin
+    
+    Move thread consruction from constructor initialization list to constructor body.
+    Convert boost::thread to std::thread.
+    Conver boost::bind to a Lambda object.
+    
+    ---------
+    
+    Co-authored-by: Ohisemega <famousalele@gmail.com>
+
+commit 2a8afe54c042ba87ae94339d95608c98a89fd41a
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Thu Oct 8 17:26:27 2026 +0100
+
+    Correct FrameProcessorController initialization order (#610)
+
+commit 3b7dbd5d0761aba47daacb656b5786f209974185
+Author: Mahir Abbas <74065513+MahirAbbas@users.noreply.github.com>
+Date:   Thu Oct 8 17:26:26 2026 +0100
+
+    Enable C++ compiler warnings for GCC and Clang (#609)
+
+commit 84e6e835863134543993f79690aa6758c9f7b0e8
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Wed Oct 7 11:55:37 2026 +0100
+
+    Fix DataBlock class (#570)
+    
+    * Inline the DataBlock Class
+    
+    Inline DataBlock class methods.
+    Add const qualification to get_*() methods that are non-modifying
+    Make alignment variable a constexpr static.
+    Remove 'virtual' tag on constructor.
+    Make private static member function - get_static_index_count() that returns an lvalue reference for class member functions to modify.
+    Make public static member function - get_current_index_count() that returns an rvalue for external clients to read.
+    
+    * Implement Rule of 5
+    
+    Explicitly delete DataBlock's copy constructor and copy assignment operator.
+    Implement Move semantic special member functions -
+        Implement a move constructor.
+        Implement a move assignment operator.
+    
+    * Add Constructor that Accepts pre-allocated Memory
+    
+    Implement constructor that accepts pre-allocated memory.
+    Add 64-byte address alignemnt to DataBlock class.
+    Add boolean to indicate if block was pre-allocated.
+    Move block_ptr_ to be the last member of DataBlock.
+    
+    * Delete Logger Object Using Memory
+    
+    Remove redundant logger object.
+    
+    * Protect Fixed Buffers Against Resizing
+    
+    Add documenting string and comments to DataBlock.
+    
+    * Minor Fixes
+    
+    Remove redundant sizeof() line.
+    Mark most functions with 'noexcept'
+    Add friend declaration for new memory pool class - UDataBlockPool.
+    Mark non-modifying member method - DataBlock::get_writable_data() as 'const' qualified.
+    
+    * Add Unit Test to Exercise PreAlloc Mem Constructor
+    
+    * Error Handling Fixes and Minor Refactors
+    
+    Add exception throwing for failed memory allocations by posix_memalign() in DataBlock constructors and resize() methods.
+    Convert log traces: LOG4CXX_DEBUG(), in DataBlock to  to LOG4CXX_RACE().
+    Modify throwing constructor mechanism to prevent count modification before memory allocation.
+    Make static counter - DataBlock::count_, for unique indexes std::atomic<int>.
+    
+    * Fix Bug
+    
+    Add check in DataBlock's move assignment operator to release memory in the object if not pre-allocated.
+    Improve Unit test to release pre-allocated memory.
+    Add unit test for Move assignment operator.
+
+commit 8ea46f26a85631bf71a9f8640daf0477466181e6
+Author: Alele Famous <famousalele@gmail.com>
+Date:   Tue Oct 6 11:29:52 2026 +0100
+
+    Add SharedMemoryPlugin Implementation (#564)
+    
+    * Add SharedMemoryPlugin Implementation
+    
+    * Fix SharedMemoryController Header File Name
+    
+    * Complete SharedMemoryPlugin Implementation
+    
+    * Delete SHM-Controller Object from FP-Controller
+    
+    Remove SharedMemoryController object, it's associated methods and configuration strings from the FrameProcessorController class.
+    Add an inject_EOA() method to the FrameProcessorPlugin to allow the controller inject the EOF object to the SharedMemoryPlugin.
+    Delete deprecated methods from the SharedMemoryController class.
+    
+    * Fix integrationTest
+    
+    * Shutdown SharedMemoryPlugin's reactor Cleanly
+    
+    * Add Cleanup of integrationTest Tmp File
+    
+    * Reduce SharedMemoryPlugin Tick-timer Tick Time
+    
+    * Fixed bug to ensure status returns even if no shared memory controller is present.
+    
+    * Cleaned up threading.
+    
+    * Removed status reply items when SharedMemoryController object not created
+    
+    * Added unit test for shared memory plugin.
+    
+    * Fix Issues
+    
+    Rename dummy_timer() to tick_timer().
+    References to "publisher" and "subscriber" for IPC channels renamed to "release" and "ready" for consistency.
+    Add frame count statistics to SharedMemoryPlugin::status().
+    Fix race condition - the memory for the IpcReactor object was created in the new thread and was not always visible to the parent thread.
+    Add amcestor tracking map of plugins to FrameProcessorController and push end of frame to plugins without ancestors;
+    
+    * Clean Up SharedMemoryController Class
+    
+    Delete redundant std::map object of plugin callbacks.
+    Delete redundant static string SharedMemoryController::SHARED_MEMORY_CONTROLLER_NAME.
+    Replace boost::shared_ptr to SharedBufferManager with boost::optional<SharedBufferManager>.
+    
+    * Convert shmctrlr_handle_ to boost::optional
+    
+    Convert SharedMemoryPlugin's member data - shmctrlr_handle_ to a boost::optional<SharedMemoryController> type. This provides stack allocation.
+    
+    * More Cleanup to Remove boost::shared_ptr
+    
+    Add explicit special member function definitions to SharedMemoryController
+    Convert SharedMemoryController's IpcReactor boost::shared_ptr member data - reactor_, to an IpcReactor reference.
+    Convert SharedMemoryPlugin's IpcReactor boost::shared_ptr member data - reactor_, to an IpcReactor object and pass it into SharedMemoryController's constructor.
+    Uncomment frames_recv statistics count.
+    Update comments.
+    
+    * Remove Redundant Boolean Indicator
+    
+    Delete redundant boolean member data for checking initialization state of SharedMemoryController's SharedBufferManager member data - sbm_.
+    Minor refactor of SharedMemoryController::setSharedBufferManager() to allow moving the shared buffer's name into the the member data.
+    
+    * Minor Fixes
+    
+    Override SharedMemoryPlugin::reset_statistics().
+    Fix EOA Condition check in FrameProcessorController::configure() CONFIG_EOA case.
+    Add error IpcMessage reply in SharedMemoryController::handleRxChannel().
+    Clean up comments around SharedMemoryController constructor throwing exceptions.
+    Remove redundant check for EOA frame parameter value in FrameProcessorController::configure().
+    
+    * SharedMemoryPlugin Minor Improvements
+    
+    Remove shared_ptr to logger and replace logger objects with request for pointer to logger.
+    Edit log string to reflect error message and print system exception string.
+    
+    * Minor Refactor
+    
+    Add metadata configuration for the Frames Received parameter.
+    Switch from boost::thread to std::thread.
+    Add more documentation to functions.
+    
+    ---------
+    
+    Co-authored-by: Alan Greer <alan.greer@diamond.ac.uk>
