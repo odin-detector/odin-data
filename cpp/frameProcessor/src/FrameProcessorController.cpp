@@ -842,6 +842,9 @@ void FrameProcessorController::shutdown()
         // Close control IPC channel
         closeControlInterface();
 
+        // Release the shared endpoint before the next controller binds it.
+        metaRxChannel_.unbind(META_RX_INTERFACE);
+
         // Destroy any allocated DataBlocks
         LOG4CXX_DEBUG_LEVEL(1, logger_, "Tearing down DataBlockPool");
         DataBlockPool::tearDownClass();

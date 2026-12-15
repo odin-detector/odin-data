@@ -8,6 +8,7 @@
 #ifndef TOOLS_FILEWRITER_FrameProcessorController_H_
 #define TOOLS_FILEWRITER_FrameProcessorController_H_
 
+#include <atomic>
 #include <boost/shared_ptr.hpp>
 #include <log4cxx/logger.h>
 
@@ -139,7 +140,7 @@ private:
     /** Used to check for Ipc tick timer termination */
     bool runThread_;
     /** Is the main thread running */
-    bool threadRunning_;
+    std::atomic<bool> threadRunning_;
     /** Did an error occur during the thread initialisation */
     bool threadInitError_;
     /** Have we sent sent the shutdown command to the plugins */
