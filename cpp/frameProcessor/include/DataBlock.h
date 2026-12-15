@@ -57,7 +57,7 @@ public:
             );
             throw(std::runtime_error(std::string("DataBlock memory alloc failed (" + block_size) + " bytes)"));
         }
-        index_ = DataBlock::counter().fetch_add(1);
+        index_ = DataBlock::counter().fetch_add(1, std::memory_order::memory_order_relaxed);
     }
 
     /** DataBlock constructor
@@ -69,7 +69,7 @@ public:
         is_pre_allocated_ { true },
         block_ptr_ { ptr }
     {
-        index_ = DataBlock::counter().fetch_add(1);
+        index_ = DataBlock::counter().fetch_add(1, std::memory_order::memory_order_relaxed);
     }
 
     /** delete copy constructor! */
@@ -93,15 +93,17 @@ public:
     /** move assignment operator */
     DataBlock& operator=(DataBlock&& other) noexcept
     {
-        allocated_bytes_ = other.allocated_bytes_;
-        index_ = other.index_;
-        if (!is_pre_allocated_)
-            free(block_ptr_);
-        block_ptr_ = other.block_ptr_;
-        is_pre_allocated_ = other.is_pre_allocated_;
-        other.allocated_bytes_ = 0;
-        other.index_ = -1;
-        other.block_ptr_ = nullptr;
+        if (this != &other) {
+            allocated_bytes_ = other.allocated_bytes_;
+            index_ = other.index_;
+            if (!is_pre_allocated_)
+                free(block_ptr_);
+            block_ptr_ = other.block_ptr_;
+            is_pre_allocated_ = other.is_pre_allocated_;
+            other.allocated_bytes_ = 0;
+            other.index_ = -1;
+            other.block_ptr_ = nullptr;
+        }
         return *this;
     }
 
@@ -146,7 +148,8 @@ public:
             );
             block_size = allocated_bytes_;
         }
-        memcpy(block_ptr_, data_src, block_size <= allocated_bytes_ ? block_size : allocated_bytes_);
+        if (block_ptr_ != data_src)
+            memcpy(block_ptr_, data_src, block_size <= allocated_bytes_ ? block_size : allocated_bytes_);
     }
 
     /**
@@ -177,7 +180,7 @@ public:
     static int get_current_index_count() noexcept
     {
         /** Static counter for the unique index */
-        return counter().load();
+        return counter().load(std::memory_order::memory_order_acquire);
     }
 
 private:
