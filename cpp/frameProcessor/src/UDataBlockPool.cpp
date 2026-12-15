@@ -152,11 +152,11 @@ UDataBlockPool::UDataBlockPool(const size_t block_size) :
     used_list_alloc_(reinterpret_cast<void**>(used_list_mem_), sizeof(used_list_mem_)),
     free_list_(ELEMS_PER_POOL, free_list_alloc_),
     used_list_(ELEMS_PER_POOL, used_list_alloc_),
-    is_pre_allocated_ { false }
+    is_pre_allocated_ { false },
+    allocated_block_ { nullptr }
 {
     const size_t alignment_offset = calc_alignment_offset(block_size);
-    void* pre_allocated_pool_ptr = nullptr;
-    int status = posix_memalign(&pre_allocated_pool_ptr, alignment, (block_size + alignment_offset) * ELEMS_PER_POOL);
+    int status = posix_memalign(&allocated_block_, alignment, (block_size + alignment_offset) * ELEMS_PER_POOL);
     if (!status) {
         memory_allocated_ = (block_size + alignment_offset) * ELEMS_PER_POOL;
         unsigned char* ptr = reinterpret_cast<unsigned char*>(allocated_block_);
@@ -176,7 +176,11 @@ UDataBlockPool::UDataBlockPool(const size_t block_size) :
  * these pool objects can only be constructed from the static
  * methods. This constructor take pre-allocated memory
  */
-UDataBlockPool::UDataBlockPool(void* allocated_block_ptr, const size_t block_size, const size_t alignment_offset) :
+UDataBlockPool::UDataBlockPool(
+    void* allocated_block_ptr,
+    const size_t block_size,
+    const size_t alignment_offset
+) noexcept :
     free_list_alloc_(reinterpret_cast<void**>(free_list_mem_), sizeof(free_list_mem_)),
     used_list_alloc_(reinterpret_cast<void**>(used_list_mem_), sizeof(used_list_mem_)),
     free_list_(ELEMS_PER_POOL, free_list_alloc_),

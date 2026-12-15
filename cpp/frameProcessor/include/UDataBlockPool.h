@@ -49,7 +49,7 @@ public:
 private:
     static UDataBlockPool* instance(size_t block_size);
     UDataBlockPool(const size_t block_size);
-    UDataBlockPool(void* allocated_block_, const size_t block_size, const size_t alignment_offset = 0);
+    UDataBlockPool(void* allocated_block_, const size_t block_size, const size_t alignment_offset = 0) noexcept;
     /**
      * Returns the number of free DataBlocks present in the UDataBlockPool.
      *
