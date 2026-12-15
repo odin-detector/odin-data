@@ -21,7 +21,7 @@ namespace FrameProcessor {
 /** Interface to provide producer/consumer base processing of Frame objects.
  *
  * The IFrameCallback class is an (interface) template class that must be
- * subclassed and the callback method overridden for use. It provides a WorkQueue
+ * SubClass-ed and the callback method implemented for use. It provides a WorkQueue
  * for Frame object pointers that allow plugin chains to be created which can
  * each process the Frame object within their own thread.
  *  @note: stop() and start() should always be called by the SAME thread!
@@ -88,7 +88,7 @@ public:
      *
      * This will be called when registering a callback method.
      *
-     * @return std::function<void(boost::shared_ptr<Frame>> objecrt to be registered!
+     * @return std::function<void(boost::shared_ptr<Frame>> object to be registered!
      */
     std::function<void(boost::shared_ptr<Frame>)> callback_func()
     {
@@ -109,8 +109,7 @@ private:
      * The thread executes in a continuous loop until the run_ flag is set to false.
      * The thread blocks on the remove call of the WorkQueue, waiting until a new Frame
      * is available. As soon as a Frame becomes available the remove call returns and this
-     * method calls the callback method (which is pure virtual and must be implemented by
-     * a subclass).
+     * method calls the callback method (which must be implemented by SubClass).
      */
     void workerTask()
     {

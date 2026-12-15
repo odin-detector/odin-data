@@ -166,7 +166,6 @@ void SharedMemoryController::handleRxChannel()
                         sbm_->get_buffer_address(bufferID), sbm_->get_buffer_size(), bufferID, txChannel_
                     );
 
-                    // call some registerd function here // NOTE FAMOUS
                     if (callback_)
                         callback_(frame);
 
