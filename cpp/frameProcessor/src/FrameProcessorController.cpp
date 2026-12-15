@@ -171,7 +171,7 @@ void FrameProcessorController::handleCtrlChannel()
                 break;
             }
             case OdinData::IpcMessage::MsgValCmdShutdown: {
-                exitCondition_.notify_all();
+                requestShutdown();
                 LOG4CXX_DEBUG_LEVEL(3, logger_, "Control thread reply message (shutdown): " << replyMsg.encode());
                 break;
             }
@@ -269,7 +269,7 @@ void FrameProcessorController::callback(boost::shared_ptr<Frame> frame)
     if ((shutdownFrameCount_ > 0) && (totalFrames_ == shutdownFrameCount_)) {
         LOG4CXX_DEBUG_LEVEL(2, logger_, "Shutdown frame count reached");
         // Set exit condition so main thread can continue and shutdown
-        exitCondition_.notify_all();
+        requestShutdown();
         // Wait until the main thread has sent stop commands to the plugins
         LOG4CXX_DEBUG_LEVEL(2, logger_, "Exit condition set. Waiting for main thread to stop plugins.");
         while (!pluginShutdownSent_.load(std::memory_order_acquire)) { }
@@ -836,6 +836,9 @@ void FrameProcessorController::shutdown()
         // Close control IPC channel
         closeControlInterface();
 
+        // Release the shared endpoint before the next controller binds it.
+        metaRxChannel_.unbind(META_RX_INTERFACE);
+
         // Destroy any allocated DataBlocks
         LOG4CXX_DEBUG_LEVEL(1, logger_, "Tearing down DataBlockPool");
         DataBlockPool::tearDownClass();
@@ -845,13 +848,22 @@ void FrameProcessorController::shutdown()
     }
 }
 
+void FrameProcessorController::requestShutdown()
+{
+    {
+        boost::lock_guard<boost::mutex> lock(exitMutex_);
+        shutdownRequested_ = true;
+    }
+    exitCondition_.notify_all();
+}
+
 /**
  * Wait for the exit condition before returning.
  */
 void FrameProcessorController::waitForShutdown()
 {
     boost::unique_lock<boost::mutex> lock(exitMutex_);
-    exitCondition_.wait(lock);
+    exitCondition_.wait(lock, [this] { return shutdownRequested_; });
 }
 
 /** Set up the control interface.
