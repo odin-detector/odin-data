@@ -122,6 +122,7 @@ private:
     void runIpcService(void);
     void tickTimer(void);
     void inject_EOA();
+    void requestShutdown();
 
     /** Pointer to the logging facility */
     log4cxx::LoggerPtr logger_;
@@ -137,6 +138,7 @@ private:
     std::string masterFrame_;
     /** Mutex used for locking the exitCondition */
     boost::mutex exitMutex_;
+    bool shutdownRequested_ = false;
     /** Used to check for Ipc tick timer termination */
     bool runThread_;
     /** Is the main thread running */

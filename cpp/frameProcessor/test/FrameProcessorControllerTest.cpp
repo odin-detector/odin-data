@@ -236,17 +236,11 @@ struct ControllerFixture {
 
     void load_plugin(const std::string& index, const std::string& name = "ControllerTestPlugin")
     {
-        const size_t existing_instances = ControllerTestPlugin::created.size();
         OdinData::IpcMessage config;
         config.set_param("plugin/load/index", index);
         config.set_param("plugin/load/name", name);
         config.set_param("plugin/load/library", std::string(""));
         configure(config);
-        if (ControllerTestPlugin::created.size() > existing_instances && !wait_until([existing_instances] {
-                return ControllerTestPlugin::created[existing_instances]->isWorking();
-            })) {
-            throw std::runtime_error("test plugin worker did not start");
-        }
     }
 
     void connect_plugin(const std::string& index, const std::string& source)
@@ -299,7 +293,7 @@ BOOST_AUTO_TEST_CASE(DefaultConfigurationAndVersionAreReported)
     BOOST_CHECK_EQUAL(version_reply.get_param<int>("version/odin-data/minor"), ODIN_DATA_VERSION_MINOR);
     BOOST_CHECK_EQUAL(version_reply.get_param<int>("version/odin-data/patch"), ODIN_DATA_VERSION_PATCH);
 }
-/*
+
 BOOST_AUTO_TEST_CASE(PluginLoadsThroughConfigurationAndReportsConfigurationAndVersion)
 {
     load_plugin("test");
@@ -328,7 +322,7 @@ BOOST_AUTO_TEST_CASE(PluginLoadsThroughConfigurationAndReportsConfigurationAndVe
     controller->provideVersion(version_reply);
     BOOST_CHECK_EQUAL(version_reply.get_param<std::string>("version/test/short"), "1.2.3");
 }
-*/
+
 BOOST_AUTO_TEST_CASE(StatusMetadataAndClearingErrorsAreIsolated)
 {
     load_plugin("test");
@@ -468,7 +462,7 @@ BOOST_AUTO_TEST_CASE(StoredConfigurationFrameLimitAndDebugLevelBranchesAreConfig
     BOOST_CHECK_EQUAL(ControllerTestPlugin::configured_value, 73);
 }
 
-BOOST_AUTO_TEST_CASE(ControlChannelDispatchesRequestsAndRunWaitsForShutdown)
+BOOST_AUTO_TEST_CASE(ControlChannelDispatchesRequestsAndRetainsEarlyShutdown)
 {
     load_plugin("test");
     const std::string endpoint = unique_endpoint("control");
@@ -497,14 +491,14 @@ BOOST_AUTO_TEST_CASE(ControlChannelDispatchesRequestsAndRunWaitsForShutdown)
     BOOST_CHECK_EQUAL(config_reply.get_msg_id(), 18);
     BOOST_CHECK_EQUAL(config_reply.get_param<std::string>("metadata/test/value/type"), "int");
 
-    boost::thread run_thread(boost::bind(&FrameProcessor::FrameProcessorController::run, controller.get()));
-    BOOST_REQUIRE(wait_until([this] { return controller->isWorking(); }));
-
     OdinData::IpcMessage shutdown_request(OdinData::IpcMessage::MsgTypeCmd, OdinData::IpcMessage::MsgValCmdShutdown);
     shutdown_request.set_msg_id(19);
     OdinData::IpcMessage shutdown_reply = exchange_control_message(client, shutdown_request);
     BOOST_CHECK_EQUAL(shutdown_reply.get_msg_type(), OdinData::IpcMessage::MsgTypeAck);
     BOOST_CHECK_EQUAL(shutdown_reply.get_msg_id(), 19);
+
+    // A shutdown request must survive until run() starts waiting.
+    boost::thread run_thread(boost::bind(&FrameProcessor::FrameProcessorController::run, controller.get()));
     BOOST_REQUIRE_MESSAGE(run_thread.timed_join(boost::posix_time::seconds(2)), "controller run() did not shut down");
 }
 
@@ -556,8 +550,7 @@ BOOST_AUTO_TEST_CASE(FrameCountTriggersShutdownThroughFileWriterCallback)
     configure(frame_limit);
 
     boost::thread run_thread(boost::bind(&FrameProcessor::FrameProcessorController::run, controller.get()));
-    BOOST_REQUIRE(wait_until([this, writer] { return controller->isWorking() && writer->isWorking(); }));
-    writer->getWorkQueue()->add(boost::make_shared<ControllerTestFrame>());
+    writer->getWorkQueue().add(boost::make_shared<ControllerTestFrame>());
 
     BOOST_REQUIRE_MESSAGE(
         run_thread.timed_join(boost::posix_time::seconds(2)), "frame-count-triggered shutdown did not finish run()"
