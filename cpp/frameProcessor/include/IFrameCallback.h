@@ -31,7 +31,7 @@ namespace FrameProcessor {
 template <typename SubClass> class IFrameCallback {
 public:
     /** Construct a new IFrameCallback object */
-    IFrameCallback() :
+    constexpr IFrameCallback() noexcept :
         run_ { false }
     {
     }
