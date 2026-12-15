@@ -1,5 +1,5 @@
 # Shared setup stage ###########################################################
-FROM ubuntu:24.04 AS common
+FROM ubuntu:26.04 AS common
 
 ENV PATH=/odin/bin:/odin/scripts:/venv/bin:$PATH
 
@@ -29,7 +29,7 @@ RUN add-apt-repository -y ppa:deadsnakes/ppa && \
     # python
     python3.11-dev python3.11-venv \
     # clang tools
-    clang-format-20 clang-tidy-20 \
+    clang-format-21 clang-tidy-21 \
     # debugging
     gdb valgrind && \
     # tidy up
@@ -41,12 +41,6 @@ RUN python3.11 -m ensurepip && \
     python -m pip install --upgrade pip && \
     python -m pip install git+https://github.com/odin-detector/odin-control
 
-# Install hdf5filters from source
-RUN git clone https://github.com/DiamondLightSource/hdf5filters.git && cd hdf5filters && \
-    mkdir -p cmake-build && cd cmake-build && \
-    cmake -DCMAKE_INSTALL_PREFIX=/odin -DCMAKE_BUILD_TYPE=Release -DUSE_AVX2=ON .. && \
-    make install && \
-    rm -rf hdf5filters
 
 # Build stage - throwaway stage for runtime assets #############################
 FROM developer AS build
