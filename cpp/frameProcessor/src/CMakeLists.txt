@@ -11,7 +11,6 @@ file(GLOB LIB_SOURCES DataBlock.cpp
                       DataBlockFrame.cpp
                       MetaMessage.cpp
                       MetaMessagePublisher.cpp
-                      IFrameCallback.cpp
                       CallDuration.cpp
                       WatchdogTimer.cpp )
 

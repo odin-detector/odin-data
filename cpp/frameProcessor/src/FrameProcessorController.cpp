@@ -261,7 +261,7 @@ void FrameProcessorController::callback(boost::shared_ptr<Frame> frame)
 {
 
     // If frame is a master frame, or all frames are included (no master frames), increment frame count
-    if (masterFrame_ == "" || frame->get_meta_data().get_dataset_name() == masterFrame_) {
+    if (masterFrame_.empty() || frame->get_meta_data().get_dataset_name() == masterFrame_) {
         totalFrames_++;
         LOG4CXX_DEBUG_LEVEL(2, logger_, "Frame " << totalFrames_ << " complete.");
     }
@@ -272,7 +272,7 @@ void FrameProcessorController::callback(boost::shared_ptr<Frame> frame)
         exitCondition_.notify_all();
         // Wait until the main thread has sent stop commands to the plugins
         LOG4CXX_DEBUG_LEVEL(2, logger_, "Exit condition set. Waiting for main thread to stop plugins.");
-        while (!pluginShutdownSent_) { }
+        while (!pluginShutdownSent_.load(std::memory_order_acquire)) { }
         // Return so they can shutdown
     }
 }
@@ -728,7 +728,7 @@ void FrameProcessorController::loadPlugin(const std::string& index, const std::s
 
             // Register callback with self for FileWriterPlugin
             if (name == "FileWriterPlugin") {
-                plugin->register_callback("controller", this->shared_from_this(), true);
+                plugin->register_callback<FrameProcessorController>("controller", this->shared_from_this(), true);
             }
             LOG4CXX_INFO(logger_, "Class " << name << " loaded as index = " << index);
 
@@ -758,7 +758,7 @@ void FrameProcessorController::connectPlugin(const std::string& index, const std
 {
     // Check that the plugin is loaded
     if ((plugins_.count(index) > 0) & (plugins_.count(connectTo) > 0)) {
-        plugins_[connectTo]->register_callback(index, plugins_[index]);
+        plugins_[connectTo]->register_callback<FrameProcessorPlugin>(index, plugins_[index]);
         ++ancestor_map_[index]; // plugin index has an ancestor
     } else {
         LOG4CXX_ERROR(logger_, "Cannot connect plugin with index = " << index << ", plugin isn't loaded");
@@ -819,19 +819,13 @@ void FrameProcessorController::shutdown()
         LOG4CXX_INFO(logger_, "Received shutdown command");
         // Stop all plugin worker threads
         LOG4CXX_DEBUG_LEVEL(1, logger_, "Stopping plugin worker threads");
-        std::map<std::string, boost::shared_ptr<FrameProcessorPlugin>>::iterator it;
-        for (it = plugins_.begin(); it != plugins_.end(); it++) {
-            it->second->stop();
-        }
         // Worker thread callback will block caller until pluginShutdownSent_ is set
-        pluginShutdownSent_ = true;
-        LOG4CXX_DEBUG_LEVEL(1, logger_, "Plugin shutdown sent. Removing plugins once stopped.");
-        // Wait until each plugin has stopped and erase it from our map
-        for (it = plugins_.begin(); it != plugins_.end(); it++) {
-            LOG4CXX_DEBUG_LEVEL(1, logger_, "Removing " << it->first);
-            while (it->second->isWorking())
-                ;
+        pluginShutdownSent_.store(true, std::memory_order_release);
+        for (auto itr : plugins_) {
+            itr.second->stop();
         }
+
+        LOG4CXX_DEBUG_LEVEL(1, logger_, "Plugin shutdown sent. Removing plugins once stopped.");
         plugins_.clear();
 
         // Stop worker thread (for IFrameCallback) and reactor
